@@ -3,6 +3,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +30,7 @@ public class Main {
             System.out.flush();
 
             StringBuilder inputBuffer = new StringBuilder();
+            boolean lastKeyWasTab = false; // Tracks consecutive Tab presses
 
             while (true) {
                 int readByte = in.read();
@@ -37,6 +39,7 @@ public class Main {
                 }
 
                 char c = (char) readByte;
+                boolean currentKeyIsTab = (c == '\t');
 
                 // Handle Enter key
                 if (c == '\n' || c == '\r') {
@@ -56,15 +59,14 @@ public class Main {
                     String currentText = inputBuffer.toString();
                     
                     if (!currentText.contains(" ") && !currentText.isEmpty()) {
-                        // Use a Set to avoid duplicates if an executable appears in multiple PATH folders
-                        Set<String> candidates = new HashSet<>();
+                        Set<String> candidatesSet = new HashSet<>();
                         
                         // Check builtins
-                        if ("echo".startsWith(currentText)) candidates.add("echo");
-                        if ("exit".startsWith(currentText)) candidates.add("exit");
-                        if ("pwd".startsWith(currentText)) candidates.add("pwd");
-                        if ("cd".startsWith(currentText)) candidates.add("cd");
-                        if ("type".startsWith(currentText)) candidates.add("type");
+                        if ("echo".startsWith(currentText)) candidatesSet.add("echo");
+                        if ("exit".startsWith(currentText)) candidatesSet.add("exit");
+                        if ("pwd".startsWith(currentText)) candidatesSet.add("pwd");
+                        if ("cd".startsWith(currentText)) candidatesSet.add("cd");
+                        if ("type".startsWith(currentText)) candidatesSet.add("type");
 
                         // Scan PATH directories for matching executables
                         String pathEnv = System.getenv("PATH");
@@ -77,7 +79,7 @@ public class Main {
                                     if (files != null) {
                                         for (File file : files) {
                                             if (file.getName().startsWith(currentText) && file.canExecute()) {
-                                                candidates.add(file.getName());
+                                                candidatesSet.add(file.getName());
                                             }
                                         }
                                     }
@@ -85,15 +87,37 @@ public class Main {
                             }
                         }
 
-                        // If exactly one match is found, autocomplete it with a trailing space
+                        List<String> candidates = new ArrayList<>(candidatesSet);
+                        Collections.sort(candidates);
+
                         if (candidates.size() == 1) {
-                            String match = candidates.iterator().next();
+                            // Single match: Autocomplete immediately
+                            String match = candidates.get(0);
                             String completion = (match + " ").substring(currentText.length());
                             inputBuffer.append(completion);
                             System.out.print(completion);
                             System.out.flush();
+                        } else if (candidates.size() > 1) {
+                            // Multiple matches found
+                            if (!lastKeyWasTab) {
+                                // First Tab press: Ring the bell
+                                System.out.print("\u0007");
+                                System.out.flush();
+                            } else {
+                                // Second Tab press: Print all matches in alphabetical order
+                                System.out.print("\r\n");
+                                for (int i = 0; i < candidates.size(); i++) {
+                                    System.out.print(candidates.get(i));
+                                    if (i < candidates.size() - 1) {
+                                        System.out.print("  "); // Two spaces for readability
+                                    }
+                                }
+                                // Reprint prompt and keep the original prefix intact
+                                System.out.print("\r\n$ " + currentText);
+                                System.out.flush();
+                            }
                         } else {
-                            System.out.print("\u0007"); // Ring bell if multiple or no matches
+                            System.out.print("\u0007"); 
                             System.out.flush();
                         }
                     } else {
@@ -107,6 +131,9 @@ public class Main {
                     System.out.print(c);
                     System.out.flush();
                 }
+
+                // Update the state for the next keypress evaluation
+                lastKeyWasTab = currentKeyIsTab;
             }
 
             String input = inputBuffer.toString().trim();
