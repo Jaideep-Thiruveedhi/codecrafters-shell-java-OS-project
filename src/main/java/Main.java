@@ -31,21 +31,30 @@ public class Main {
                 System.out.println(currentDir.getAbsolutePath());
             }
 
-            // 4. Handle "cd" (Handles both Absolute & Relative Paths)
+            // 4. Handle "cd" (Handles Absolute, Relative, and ~ Home Directory)
             else if (input.startsWith("cd ")) {
                 String targetPath = input.substring(3).trim();
                 File targetDir;
 
-                // Check if the path is absolute or relative
-                if (targetPath.startsWith("/")) {
+                // Handle the tilde shortcut for the home directory
+                if (targetPath.equals("~")) {
+                    String homeEnv = System.getenv("HOME");
+                    // Fallback to USERPROFILE if testing locally on Windows, though CodeCrafters remote runs on Linux
+                    if (homeEnv == null) {
+                        homeEnv = System.getenv("USERPROFILE");
+                    }
+                    targetDir = new File(homeEnv);
+                } 
+                // Handle absolute paths
+                else if (targetPath.startsWith("/")) {
                     targetDir = new File(targetPath);
-                } else {
-                    // Resolve relative paths based on the current directory context
+                } 
+                // Handle relative paths
+                else {
                     targetDir = new File(currentDir, targetPath);
                 }
 
                 try {
-                    // getCanonicalFile resolves paths like '.' and '..' cleanly
                     targetDir = targetDir.getCanonicalFile();
 
                     if (targetDir.exists() && targetDir.isDirectory()) {
