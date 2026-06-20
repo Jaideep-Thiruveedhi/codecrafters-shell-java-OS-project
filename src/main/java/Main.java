@@ -75,7 +75,6 @@ public class Main {
                             if (completionRegistry.containsKey(baseCommand)) {
                                 String scriptPath = completionRegistry.get(baseCommand);
                                 try {
-                                    // Parse arguments context out from raw entry
                                     int lastSpaceIndex = currentText.lastIndexOf(' ');
                                     String currentToken = currentText.substring(lastSpaceIndex + 1);
                                     
@@ -88,9 +87,14 @@ public class Main {
                                         prevToken = textBeforeCurrentToken;
                                     }
 
-                                    // CRITICAL CHANGE: Pass base command, current token, and previous token as args to ProcessBuilder
                                     ProcessBuilder scriptBuilder = new ProcessBuilder(scriptPath, baseCommand, currentToken, prevToken);
                                     scriptBuilder.directory(currentDir);
+
+                                    // CRITICAL CHANGE: Inject the required context environment variables before starting the script process
+                                    Map<String, String> env = scriptBuilder.environment();
+                                    env.put("COMP_LINE", currentText);
+                                    env.put("COMP_POINT", String.valueOf(currentText.getBytes().length));
+
                                     Process scriptProcess = scriptBuilder.start();
 
                                     BufferedReader reader = new BufferedReader(new InputStreamReader(scriptProcess.getInputStream()));
