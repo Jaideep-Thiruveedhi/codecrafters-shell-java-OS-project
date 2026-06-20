@@ -417,7 +417,6 @@ public class Main {
                             jobLine += job.command;
                         }
                         originalOut.print(jobLine + "\n");
-                        shownDoneJobs.add(job.jobNumber);
                     }
                     
                     // Remove done jobs from the list
