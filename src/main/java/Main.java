@@ -50,7 +50,7 @@ public class Main {
 
         while (true) {
             // Reap any completed background jobs automatically before displaying the next prompt
-            reapJobs(backgroundJobs);
+            reapJobsBeforePrompt(backgroundJobs);
 
             System.out.print("$ ");
             System.out.flush();
@@ -169,6 +169,7 @@ public class Main {
                                     System.out.flush();
                                 }
                             } 
+                            // --- Standard Filename Completion Fallback ---
                             else {
                                 int lastSpaceIndex = currentText.lastIndexOf(' ');
                                 String token = currentText.substring(lastSpaceIndex + 1);
@@ -510,10 +511,17 @@ public class Main {
 
                 // 7. Handle "jobs"
                 else if (command.equals("jobs")) {
-                    // Check for completed jobs inside the jobs builtin boundary first
-                    reapJobs(backgroundJobs);
+                    // Update dead background entries to "Done" in place
+                    for (BackgroundJob job : backgroundJobs) {
+                        if (job.process != null && !job.process.isAlive()) {
+                            job.status = "Done";
+                        }
+                    }
 
                     int totalJobs = backgroundJobs.size();
+                    List<BackgroundJob> jobsToRemove = new ArrayList<>();
+                    
+                    // Print all jobs sequentially keeping the correct sort ordering intact
                     for (int i = 0; i < totalJobs; i++) {
                         BackgroundJob job = backgroundJobs.get(i);
                         
@@ -525,9 +533,18 @@ public class Main {
                         }
                         
                         String statusField = String.format("%-24s", job.status);
-                        // FIXED: Removed space inside brackets and between marker matching expected sequence layout
-                        System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.commandString + "\n");
+                        String cmdOutput = job.commandString;
+                        if (job.status.equals("Done") && cmdOutput.endsWith(" &")) {
+                            cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
+                        }
+                        
+                        System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + cmdOutput + "\n");
+                        
+                        if (job.status.equals("Done")) {
+                            jobsToRemove.add(job);
+                        }
                     }
+                    backgroundJobs.removeAll(jobsToRemove);
                     System.setOut(originalOut);
                     System.out.flush();
                 }
@@ -595,7 +612,7 @@ public class Main {
         }
     }
 
-    private static void reapJobs(List<BackgroundJob> backgroundJobs) {
+    private static void reapJobsBeforePrompt(List<BackgroundJob> backgroundJobs) {
         int totalJobs = backgroundJobs.size();
         List<BackgroundJob> jobsToRemove = new ArrayList<>();
         
@@ -615,7 +632,6 @@ public class Main {
                     cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
                 }
                 
-                // FIXED: Formatted output layout exactly as expected: e.g., "[1]-  Done"
                 System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + cmdOutput + "\n");
                 jobsToRemove.add(job);
             }
