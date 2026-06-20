@@ -395,16 +395,46 @@ public class Main {
                         }
                     }
                     
-                    // Collect and remove done jobs silently
+                    // Sort jobs by job number for consistent output
+                    List<Job> sortedJobs = new ArrayList<>(jobList);
+                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
+                    
+                    // Display new done jobs that haven't been shown yet and remove them
                     List<Job> jobsToRemove = new ArrayList<>();
-                    for (Job job : jobList) {
-                        if (job.status.equals("Done")) {
-                            if (!shownDoneJobs.contains(job.jobNumber)) {
-                                shownDoneJobs.add(job.jobNumber);
+                    for (Job job : sortedJobs) {
+                        if (job.status.equals("Done") && !shownDoneJobs.contains(job.jobNumber)) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
                             }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+                            shownDoneJobs.add(job.jobNumber);
                             jobsToRemove.add(job);
                         }
                     }
+                    
+                    // Print all running jobs
+                    for (Job job : sortedJobs) {
+                        if (job.status.equals("Running")) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
+                        }
+                    }
+                    
+                    // Remove done jobs
                     jobList.removeAll(jobsToRemove);
                     
                     // Update current/previous if needed
@@ -413,24 +443,6 @@ public class Main {
                         previousJobNumber = -1;
                     } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
                         previousJobNumber = -1;
-                    }
-                    
-                    // Sort jobs by job number for consistent output
-                    List<Job> sortedJobs = new ArrayList<>(jobList);
-                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
-                    
-                    // Print only running jobs
-                    for (Job job : sortedJobs) {
-                        char marker;
-                        if (job.jobNumber == currentJobNumber) {
-                            marker = '+';
-                        } else if (job.jobNumber == previousJobNumber) {
-                            marker = '-';
-                        } else {
-                            marker = ' ';
-                        }
-                        String statusField = String.format("%-24s", job.status);
-                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
                     }
                     
                     originalOut.flush();
