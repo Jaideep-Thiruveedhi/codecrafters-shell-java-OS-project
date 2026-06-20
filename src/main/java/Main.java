@@ -6,7 +6,6 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
-        // Track the current working directory dynamically
         File currentDir = new File(System.getProperty("user.dir"));
 
         while (true) {
@@ -32,14 +31,29 @@ public class Main {
                 System.out.println(currentDir.getAbsolutePath());
             }
 
-            // 4. Handle "cd" (Absolute Paths)
+            // 4. Handle "cd" (Handles both Absolute & Relative Paths)
             else if (input.startsWith("cd ")) {
                 String targetPath = input.substring(3).trim();
-                File targetDir = new File(targetPath);
+                File targetDir;
 
-                if (targetDir.exists() && targetDir.isDirectory()) {
-                    currentDir = targetDir;
+                // Check if the path is absolute or relative
+                if (targetPath.startsWith("/")) {
+                    targetDir = new File(targetPath);
                 } else {
+                    // Resolve relative paths based on the current directory context
+                    targetDir = new File(currentDir, targetPath);
+                }
+
+                try {
+                    // getCanonicalFile resolves paths like '.' and '..' cleanly
+                    targetDir = targetDir.getCanonicalFile();
+
+                    if (targetDir.exists() && targetDir.isDirectory()) {
+                        currentDir = targetDir;
+                    } else {
+                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                    }
+                } catch (Exception e) {
                     System.out.println("cd: " + targetPath + ": No such file or directory");
                 }
             }
@@ -75,7 +89,6 @@ public class Main {
                     
                     try {
                         ProcessBuilder pb = new ProcessBuilder(commandList);
-                        // Ensure external commands run inside your updated current directory context
                         pb.directory(currentDir);
                         pb.inheritIO();
                         Process process = pb.start();
