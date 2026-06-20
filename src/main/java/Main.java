@@ -339,7 +339,7 @@ public class Main {
                 continue;
             }
 
-            // --- CRITICAL CHANGE: PIPELINES WITH BUILT-INS HANDLING ---
+            // --- PIPELINES WITH BUILT-INS HANDLING ---
             if (input.contains("|")) {
                 String[] pipeCommands = input.split("\\|");
                 if (pipeCommands.length == 2) {
@@ -355,13 +355,12 @@ public class Main {
                         boolean isCmd1Builtin = isBuiltin(cmd1);
                         boolean isCmd2Builtin = isBuiltin(cmd2);
 
-                        // Case A: Built-in command pipes into an external program (e.g., echo text | wc)
                         if (isCmd1Builtin && !isCmd2Builtin) {
                             ByteArrayOutputStream baos = new ByteArrayOutputStream();
                             PrintStream temporaryOut = new PrintStream(baos);
                             System.setOut(temporaryOut);
 
-                            executeBuiltin(cmd1, cmd1Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+                            currentDir = executeBuiltin(cmd1, cmd1Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
 
                             System.setOut(originalOut);
                             String outputData = baos.toString();
@@ -372,7 +371,6 @@ public class Main {
                                 pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                                 Process p = pb.start();
 
-                                // Stream intercepted data right into the input stream channel
                                 p.getOutputStream().write(outputData.getBytes());
                                 p.getOutputStream().flush();
                                 p.getOutputStream().close();
@@ -381,22 +379,17 @@ public class Main {
                                 // Fallback
                             }
                         }
-                        // Case B: External command pipes into a built-in command (e.g., ls | type exit)
                         else if (!isCmd1Builtin && isCmd2Builtin) {
                             try {
                                 ProcessBuilder pb = new ProcessBuilder(cmd1Args).directory(currentDir);
                                 Process p = pb.start();
-
-                                // Capture output from process 1 to inject as arguments or standard environment if needed
                                 p.waitFor();
 
-                                // Execute built-in command cleanly into user stdout context
-                                executeBuiltin(cmd2, cmd2Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+                                currentDir = executeBuiltin(cmd2, cmd2Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
                             } catch (Exception e) {
                                 // Fallback
                             }
                         }
-                        // Case C: Standard completely external process pipeline routing execution branch
                         else if (!isCmd1Builtin && !isCmd2Builtin) {
                             try {
                                 ProcessBuilder pb1 = new ProcessBuilder(cmd1Args).directory(currentDir);
@@ -490,7 +483,7 @@ public class Main {
                 }
 
                 if (isBuiltin(command)) {
-                    executeBuiltin(command, argsList, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+                    currentDir = executeBuiltin(command, argsList, currentDir, completionRegistry, backgroundJobs, input, originalOut);
                 } else {
                     String executablePath = getPath(command);
                     if (executablePath != null) {
@@ -567,7 +560,8 @@ public class Main {
                command.equals("cd") || command.equals("type") || command.equals("complete") || command.equals("jobs");
     }
 
-    private static void executeBuiltin(String command, List<String> argsList, File currentDir, Map<String, String> completionRegistry, List<BackgroundJob> backgroundJobs, String input, PrintStream originalOut) throws Exception {
+    // FIXED: Signature changed from void to File to propagate tracking updates seamlessly
+    private static File executeBuiltin(String command, List<String> argsList, File currentDir, Map<String, String> completionRegistry, List<BackgroundJob> backgroundJobs, String input, PrintStream originalOut) throws Exception {
         if (command.equals("exit")) {
             System.exit(0);
         }
@@ -601,8 +595,8 @@ public class Main {
             try {
                 targetDir = targetDir.getCanonicalFile();
                 if (targetDir.exists() && targetDir.isDirectory()) {
-                    // Updating directory variable context locally
-                    System.setProperty("user.dir", targetDir.getAbsolutePath());
+                    // FIXED: Reassigning directory variable reference directly to affect local execution loops
+                    currentDir = targetDir;
                 } else {
                     System.out.print("cd: " + targetPath + ": No such file or directory\n");
                 }
@@ -679,6 +673,7 @@ public class Main {
             System.setOut(originalOut);
             System.out.flush();
         }
+        return currentDir;
     }
 
     private static void reapJobsBeforePrompt(List<BackgroundJob> backgroundJobs) {
