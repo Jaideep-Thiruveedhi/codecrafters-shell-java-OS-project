@@ -89,7 +89,6 @@ public class Main {
                             
                             if (matchedFiles.size() == 1) {
                                 File matchFile = matchedFiles.get(0);
-                                
                                 String completedToken;
                                 if (matchFile.isDirectory()) {
                                     completedToken = dirPath + matchFile.getName() + "/";
@@ -101,6 +100,36 @@ public class Main {
                                 inputBuffer.append(completion);
                                 System.out.print(completion);
                                 System.out.flush();
+                            } 
+                            // CRITICAL CHANGE: Handle multiple filename/directory matches
+                            else if (matchedFiles.size() > 1) {
+                                if (!lastKeyWasTab) {
+                                    // First tab press: Ring the bell
+                                    System.out.print("\u0007");
+                                    System.out.flush();
+                                } else {
+                                    // Second tab press: Format and display matching targets alphabetically
+                                    List<String> formattedMatches = new ArrayList<>();
+                                    for (File file : matchedFiles) {
+                                        if (file.isDirectory()) {
+                                            formattedMatches.add(file.getName() + "/");
+                                        } else {
+                                            formattedMatches.add(file.getName());
+                                        }
+                                    }
+                                    Collections.sort(formattedMatches);
+
+                                    System.out.print("\r\n");
+                                    for (int i = 0; i < formattedMatches.size(); i++) {
+                                        System.out.print(formattedMatches.get(i));
+                                        if (i < formattedMatches.size() - 1) {
+                                            System.out.print("  "); // Separate with two spaces
+                                        }
+                                    }
+                                    // Redisplay prompt and original input string line buffer
+                                    System.out.print("\r\n$ " + currentText);
+                                    System.out.flush();
+                                }
                             } else {
                                 System.out.print("\u0007"); 
                                 System.out.flush();
