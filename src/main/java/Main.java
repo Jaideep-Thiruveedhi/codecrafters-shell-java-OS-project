@@ -78,7 +78,6 @@ public class Main {
                                     int lastSpaceIndex = currentText.lastIndexOf(' ');
                                     String currentToken = currentText.substring(lastSpaceIndex + 1);
                                     
-                                    // Deduce preceding word logic safely
                                     String textBeforeCurrentToken = currentText.substring(0, lastSpaceIndex).trim();
                                     String prevToken = "";
                                     if (textBeforeCurrentToken.contains(" ")) {
@@ -90,23 +89,51 @@ public class Main {
                                     ProcessBuilder scriptBuilder = new ProcessBuilder(scriptPath, baseCommand, currentToken, prevToken);
                                     scriptBuilder.directory(currentDir);
 
-                                    // CRITICAL CHANGE: Inject the required context environment variables before starting the script process
                                     Map<String, String> env = scriptBuilder.environment();
                                     env.put("COMP_LINE", currentText);
                                     env.put("COMP_POINT", String.valueOf(currentText.getBytes().length));
 
                                     Process scriptProcess = scriptBuilder.start();
 
+                                    // CRITICAL CHANGE: Read all lines emitted by the script to capture multiple candidate entries
                                     BufferedReader reader = new BufferedReader(new InputStreamReader(scriptProcess.getInputStream()));
-                                    String line = reader.readLine();
+                                    List<String> scriptCandidates = new ArrayList<>();
+                                    String outputLine;
+                                    while ((outputLine = reader.readLine()) != null) {
+                                        if (!outputLine.trim().isEmpty()) {
+                                            scriptCandidates.add(outputLine.trim());
+                                        }
+                                    }
                                     scriptProcess.waitFor();
 
-                                    if (line != null && !line.trim().isEmpty()) {
-                                        String completedToken = line.trim() + " ";
+                                    if (scriptCandidates.size() == 1) {
+                                        // Exactly 1 candidate found: Autocomplete fully with trailing space
+                                        String match = scriptCandidates.get(0);
+                                        String completedToken = match + " ";
                                         String completion = completedToken.substring(currentToken.length());
                                         inputBuffer.append(completion);
                                         System.out.print(completion);
                                         System.out.flush();
+                                    } else if (scriptCandidates.size() > 1) {
+                                        // Multiple candidates found
+                                        if (!lastKeyWasTab) {
+                                            // First tab press: Ring the bell
+                                            System.out.print("\u0007");
+                                            System.out.flush();
+                                        } else {
+                                            // Second tab press: Sort candidates alphabetically and print them out
+                                            Collections.sort(scriptCandidates);
+                                            System.out.print("\r\n");
+                                            for (int i = 0; i < scriptCandidates.size(); i++) {
+                                                System.out.print(scriptCandidates.get(i));
+                                                if (i < scriptCandidates.size() - 1) {
+                                                    System.out.print("  "); // Separate with two spaces
+                                                }
+                                            }
+                                            // Reprint the shell prompt alongside original buffered text context
+                                            System.out.print("\r\n$ " + currentText);
+                                            System.out.flush();
+                                        }
                                     } else {
                                         System.out.print("\u0007"); 
                                         System.out.flush();
