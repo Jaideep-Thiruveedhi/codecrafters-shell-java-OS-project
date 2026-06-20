@@ -395,8 +395,12 @@ public class Main {
                         }
                     }
                     
+                    // Sort jobs by job number for consistent output
+                    List<Job> sortedJobs = new ArrayList<>(jobList);
+                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
+                    
                     // Print all running jobs first
-                    for (Job job : jobList) {
+                    for (Job job : sortedJobs) {
                         if (job.status.equals("Running")) {
                             char marker;
                             if (job.jobNumber == currentJobNumber) {
@@ -413,7 +417,7 @@ public class Main {
                     
                     // Then display and remove done jobs (only those not shown yet)
                     List<Job> jobsToRemove = new ArrayList<>();
-                    for (Job job : jobList) {
+                    for (Job job : sortedJobs) {
                         if (job.status.equals("Done") && !shownDoneJobs.contains(job.jobNumber)) {
                             char marker;
                             if (job.jobNumber == currentJobNumber) {
