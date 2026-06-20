@@ -32,6 +32,8 @@ public class Main {
 
     static List<Job> jobList = new ArrayList<>();
     static int jobCounter = 1;
+    static int currentJobNumber = -1;  // Current background job
+    static int previousJobNumber = -1; // Previous background job
 
     public static void main(String[] args) throws Exception {
         File currentDir = new File(System.getProperty("user.dir"));
@@ -388,12 +390,11 @@ public class Main {
                     // Reap completed jobs silently (don't print them here)
                     reapJobs(originalOut, false);
                     // Print all remaining (running) jobs
-                    for (int i = 0; i < jobList.size(); i++) {
-                        Job job = jobList.get(i);
+                    for (Job job : jobList) {
                         char marker;
-                        if (i == jobList.size() - 1) {
+                        if (job.jobNumber == currentJobNumber) {
                             marker = '+';
-                        } else if (jobList.size() > 2 && i == jobList.size() - 2) {
+                        } else if (job.jobNumber == previousJobNumber) {
                             marker = '-';
                         } else {
                             marker = ' ';
@@ -433,6 +434,9 @@ public class Main {
                                 int jobNum = jobCounter++;
                                 String cmdString = String.join(" ", argsList);
                                 jobList.add(new Job(jobNum, process.pid(), cmdString, process));
+                                // Update current/previous tracking
+                                previousJobNumber = currentJobNumber;
+                                currentJobNumber = jobNum;
                                 originalOut.print("[" + jobNum + "] " + process.pid() + "\n");
                                 originalOut.flush();
                             } else {
@@ -514,7 +518,6 @@ public class Main {
      * Checks all background jobs for completion. 
      * If printDone is true, prints a Done line for each completed job, then removes it from jobList.
      * If printDone is false, just removes done jobs silently.
-     * Markers are based on the current snapshot of jobList before removal.
      */
     private static void reapJobs(PrintStream out, boolean printDone) {
         // Mark completed jobs
@@ -527,13 +530,12 @@ public class Main {
         if (printDone) {
             // Collect done jobs and print them with correct markers
             List<Job> doneJobs = new ArrayList<>();
-            for (int i = 0; i < jobList.size(); i++) {
-                Job job = jobList.get(i);
+            for (Job job : jobList) {
                 if (job.status.equals("Done")) {
                     char marker;
-                    if (i == jobList.size() - 1) {
+                    if (job.jobNumber == currentJobNumber) {
                         marker = '+';
-                    } else if (jobList.size() > 2 && i == jobList.size() - 2) {
+                    } else if (job.jobNumber == previousJobNumber) {
                         marker = '-';
                     } else {
                         marker = ' ';
@@ -542,12 +544,32 @@ public class Main {
                     out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
                     out.flush();
                     doneJobs.add(job);
+                    // Update current/previous if needed
+                    if (job.jobNumber == currentJobNumber) {
+                        currentJobNumber = previousJobNumber;
+                        previousJobNumber = -1;
+                    } else if (job.jobNumber == previousJobNumber) {
+                        previousJobNumber = -1;
+                    }
                 }
             }
             jobList.removeAll(doneJobs);
         } else {
             // Just remove done jobs silently
-            jobList.removeIf(job -> job.status.equals("Done"));
+            List<Job> doneJobs = new ArrayList<>();
+            for (Job job : jobList) {
+                if (job.status.equals("Done")) {
+                    doneJobs.add(job);
+                    // Update current/previous if needed
+                    if (job.jobNumber == currentJobNumber) {
+                        currentJobNumber = previousJobNumber;
+                        previousJobNumber = -1;
+                    } else if (job.jobNumber == previousJobNumber) {
+                        previousJobNumber = -1;
+                    }
+                }
+            }
+            jobList.removeAll(doneJobs);
         }
     }
 }
