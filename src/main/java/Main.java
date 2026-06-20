@@ -58,77 +58,104 @@ public class Main {
                 else if (c == '\t') {
                     String currentText = inputBuffer.toString();
                     
-                    if (!currentText.contains(" ") && !currentText.isEmpty()) {
-                        Set<String> candidatesSet = new HashSet<>();
-                        
-                        // Check builtins
-                        if ("echo".startsWith(currentText)) candidatesSet.add("echo");
-                        if ("exit".startsWith(currentText)) candidatesSet.add("exit");
-                        if ("pwd".startsWith(currentText)) candidatesSet.add("pwd");
-                        if ("cd".startsWith(currentText)) candidatesSet.add("cd");
-                        if ("type".startsWith(currentText)) candidatesSet.add("type");
+                    if (!currentText.isEmpty()) {
+                        // --- CASE 1: FILENAME COMPLETION (Input contains spaces) ---
+                        if (currentText.contains(" ")) {
+                            int lastSpaceIndex = currentText.lastIndexOf(' ');
+                            String prefix = currentText.substring(lastSpaceIndex + 1);
+                            
+                            if (!prefix.isEmpty()) {
+                                File[] files = currentDir.listFiles();
+                                List<String> fileMatches = new ArrayList<>();
+                                
+                                if (files != null) {
+                                    for (File file : files) {
+                                        if (file.getName().startsWith(prefix)) {
+                                            fileMatches.add(file.getName());
+                                        }
+                                    }
+                                }
+                                
+                                if (fileMatches.size() == 1) {
+                                    String match = fileMatches.get(0);
+                                    String completion = (match + " ").substring(prefix.length());
+                                    inputBuffer.append(completion);
+                                    System.out.print(completion);
+                                    System.out.flush();
+                                } else {
+                                    System.out.print("\u0007"); // Multiple or no matches
+                                    System.out.flush();
+                                }
+                            } else {
+                                System.out.print("\u0007");
+                                System.out.flush();
+                            }
+                        } 
+                        // --- CASE 2: COMMAND COMPLETION (Input has no spaces) ---
+                        else {
+                            Set<String> candidatesSet = new HashSet<>();
+                            
+                            if ("echo".startsWith(currentText)) candidatesSet.add("echo");
+                            if ("exit".startsWith(currentText)) candidatesSet.add("exit");
+                            if ("pwd".startsWith(currentText)) candidatesSet.add("pwd");
+                            if ("cd".startsWith(currentText)) candidatesSet.add("cd");
+                            if ("type".startsWith(currentText)) candidatesSet.add("type");
 
-                        // Scan PATH directories for matching executables
-                        String pathEnv = System.getenv("PATH");
-                        if (pathEnv != null) {
-                            String[] directories = pathEnv.split(File.pathSeparator);
-                            for (String dir : directories) {
-                                File folder = new File(dir);
-                                if (folder.exists() && folder.isDirectory()) {
-                                    File[] files = folder.listFiles();
-                                    if (files != null) {
-                                        for (File file : files) {
-                                            if (file.getName().startsWith(currentText) && file.canExecute()) {
-                                                candidatesSet.add(file.getName());
+                            String pathEnv = System.getenv("PATH");
+                            if (pathEnv != null) {
+                                String[] directories = pathEnv.split(File.pathSeparator);
+                                for (String dir : directories) {
+                                    File folder = new File(dir);
+                                    if (folder.exists() && folder.isDirectory()) {
+                                        File[] files = folder.listFiles();
+                                        if (files != null) {
+                                            for (File file : files) {
+                                                if (file.getName().startsWith(currentText) && file.canExecute()) {
+                                                    candidatesSet.add(file.getName());
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        List<String> candidates = new ArrayList<>(candidatesSet);
-                        Collections.sort(candidates);
+                            List<String> candidates = new ArrayList<>(candidatesSet);
+                            Collections.sort(candidates);
 
-                        if (candidates.size() == 1) {
-                            // Single unique match: complete fully with a trailing space
-                            String match = candidates.get(0);
-                            String completion = (match + " ").substring(currentText.length());
-                            inputBuffer.append(completion);
-                            System.out.print(completion);
-                            System.out.flush();
-                        } else if (candidates.size() > 1) {
-                            // Multiple matches: Calculate the Longest Common Prefix (LCP)
-                            String lcp = findLongestCommonPrefix(candidates);
-                            
-                            if (lcp.length() > currentText.length()) {
-                                // We can partially complete up to the LCP!
-                                String completion = lcp.substring(currentText.length());
+                            if (candidates.size() == 1) {
+                                String match = candidates.get(0);
+                                String completion = (match + " ").substring(currentText.length());
                                 inputBuffer.append(completion);
                                 System.out.print(completion);
                                 System.out.flush();
-                                // Reset tab toggle state since we performed a visual expansion action
-                                currentKeyIsTab = false; 
-                            } else {
-                                // No further LCP expansion possible, fall back to sequential tabs
-                                if (!lastKeyWasTab) {
-                                    System.out.print("\u0007");
+                            } else if (candidates.size() > 1) {
+                                String lcp = findLongestCommonPrefix(candidates);
+                                if (lcp.length() > currentText.length()) {
+                                    String completion = lcp.substring(currentText.length());
+                                    inputBuffer.append(completion);
+                                    System.out.print(completion);
                                     System.out.flush();
+                                    currentKeyIsTab = false; 
                                 } else {
-                                    System.out.print("\r\n");
-                                    for (int i = 0; i < candidates.size(); i++) {
-                                        System.out.print(candidates.get(i));
-                                        if (i < candidates.size() - 1) {
-                                            System.out.print("  "); 
+                                    if (!lastKeyWasTab) {
+                                        System.out.print("\u0007");
+                                        System.out.flush();
+                                    } else {
+                                        System.out.print("\r\n");
+                                        for (int i = 0; i < candidates.size(); i++) {
+                                            System.out.print(candidates.get(i));
+                                            if (i < candidates.size() - 1) {
+                                                System.out.print("  "); 
+                                            }
                                         }
+                                        System.out.print("\r\n$ " + currentText);
+                                        System.out.flush();
                                     }
-                                    System.out.print("\r\n$ " + currentText);
-                                    System.out.flush();
                                 }
+                            } else {
+                                System.out.print("\u0007"); 
+                                System.out.flush();
                             }
-                        } else {
-                            System.out.print("\u0007"); 
-                            System.out.flush();
                         }
                     } else {
                         System.out.print("\u0007"); 
@@ -328,14 +355,8 @@ public class Main {
                 }
             }
         }
-        
-        // Reset terminal mode before exiting
-        try {
-            new ProcessBuilder("/bin/sh", "-c", "stty sane < /dev/tty").start().waitFor();
-        } catch (Exception e) {}
     }
 
-    // Helper method to find the longest common prefix among a list of matching strings
     private static String findLongestCommonPrefix(List<String> strings) {
         if (strings == null || strings.isEmpty()) {
             return "";
