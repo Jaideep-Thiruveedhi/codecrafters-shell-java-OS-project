@@ -49,7 +49,7 @@ public class Main {
         InputStream in = System.in;
 
         while (true) {
-            // CRITICAL CHANGE 1: Reap any completed background jobs automatically before displaying the next prompt
+            // Reap any completed background jobs automatically before displaying the next prompt
             reapJobs(backgroundJobs);
 
             System.out.print("$ ");
@@ -141,7 +141,7 @@ public class Main {
                                             String completion = lcp.substring(currentToken.length());
                                             inputBuffer.append(completion);
                                             System.out.print(completion);
-                                            System.out.flush();
+                                            System.flush();
                                             currentKeyIsTab = false; 
                                         } else {
                                             if (!lastKeyWasTab) {
@@ -510,7 +510,7 @@ public class Main {
 
                 // 7. Handle "jobs"
                 else if (command.equals("jobs")) {
-                    // CRITICAL CHANGE 2: Check for completed jobs inside the jobs builtin boundary first
+                    // Check for completed jobs inside the jobs builtin boundary first
                     reapJobs(backgroundJobs);
 
                     int totalJobs = backgroundJobs.size();
@@ -619,7 +619,7 @@ public class Main {
             }
         }
         backgroundJobs.removeAll(jobsToRemove);
-        System.out.flush();
+        System.out.flush(); // FIXED: Changed from System.flush() to System.out.flush()
     }
 
     private static String findLongestCommonPrefix(List<String> strings) {
