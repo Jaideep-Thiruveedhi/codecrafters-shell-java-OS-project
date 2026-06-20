@@ -395,14 +395,52 @@ public class Main {
                         }
                     }
                     
-                    // Collect and remove ALL done jobs (mark as shown)
+                    // Sort jobs by job number for consistent output
+                    List<Job> sortedJobs = new ArrayList<>(jobList);
+                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
+                    
+                    // Print all running jobs first
+                    for (Job job : sortedJobs) {
+                        if (job.status.equals("Running")) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
+                        }
+                    }
+                    
+                    // Then display and remove done jobs (only those not shown yet)
                     List<Job> jobsToRemove = new ArrayList<>();
-                    for (Job job : jobList) {
-                        if (job.status.equals("Done")) {
+                    for (Job job : sortedJobs) {
+                        if (job.status.equals("Done") && !shownDoneJobs.contains(job.jobNumber)) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
                             shownDoneJobs.add(job.jobNumber);
                             jobsToRemove.add(job);
                         }
                     }
+                    
+                    // Also remove done jobs that HAVE been shown (from automatic reaping)
+                    for (Job job : sortedJobs) {
+                        if (job.status.equals("Done")) {
+                            jobsToRemove.add(job);
+                        }
+                    }
+                    jobsToRemove = new ArrayList<>(new HashSet<>(jobsToRemove)); // Remove duplicates
                     jobList.removeAll(jobsToRemove);
                     
                     // Update current/previous if needed
@@ -411,24 +449,6 @@ public class Main {
                         previousJobNumber = -1;
                     } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
                         previousJobNumber = -1;
-                    }
-                    
-                    // Sort jobs by job number for consistent output
-                    List<Job> sortedJobs = new ArrayList<>(jobList);
-                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
-                    
-                    // Print only running jobs
-                    for (Job job : sortedJobs) {
-                        char marker;
-                        if (job.jobNumber == currentJobNumber) {
-                            marker = '+';
-                        } else if (job.jobNumber == previousJobNumber) {
-                            marker = '-';
-                        } else {
-                            marker = ' ';
-                        }
-                        String statusField = String.format("%-24s", job.status);
-                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
                     }
                     
                     originalOut.flush();
