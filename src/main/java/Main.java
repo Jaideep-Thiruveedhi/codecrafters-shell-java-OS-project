@@ -8,13 +8,36 @@ public class Main {
             System.out.print("$ ");
             String input = scanner.nextLine().trim();
 
-            // Check if the command starts with "exit"
-            if (input.equals("exit") || input.startsWith("exit ")) {
-                break; // Exit the loop and close the shell
+            if (input.isEmpty()) {
+                continue;
             }
 
-            // If it's not a valid command, print the error
-            System.out.println(input + ": command not found");
+            // 1. Handle "exit"
+            if (input.equals("exit") || input.startsWith("exit ")) {
+                break;
+            }
+
+            // 2. Handle "echo"
+            else if (input.startsWith("echo ")) {
+                System.out.println(input.substring(5));
+            } 
+
+            // 3. Handle "type"
+            else if (input.startsWith("type ")) {
+                String arg = input.substring(5).trim();
+                
+                // Check if the argument is a known shell builtin
+                if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
+                    System.out.println(arg + " is a shell builtin");
+                } else {
+                    System.out.println(arg + ": not found");
+                }
+            }
+
+            // 4. Handle invalid commands
+            else {
+                System.out.println(input + ": command not found");
+            }
         }
         
         scanner.close();
