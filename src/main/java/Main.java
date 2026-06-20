@@ -339,77 +339,85 @@ public class Main {
                 continue;
             }
 
-            // --- PIPELINES WITH BUILT-INS HANDLING ---
+            // --- CRITICAL CHANGE: MULTI-COMMAND PIPELINES HANDLING ---
             if (input.contains("|")) {
                 String[] pipeCommands = input.split("\\|");
-                if (pipeCommands.length == 2) {
-                    String firstCmdRaw = pipeCommands[0].trim();
-                    String secondCmdRaw = pipeCommands[1].trim();
-                    List<String> cmd1Args = parseArguments(firstCmdRaw);
-                    List<String> cmd2Args = parseArguments(secondCmdRaw);
+                List<ProcessBuilder> builders = new ArrayList<>();
+                boolean holdsBuiltin = false;
 
-                    if (!cmd1Args.isEmpty() && !cmd2Args.isEmpty()) {
-                        String cmd1 = cmd1Args.get(0);
-                        String cmd2 = cmd2Args.get(0);
-
-                        boolean isCmd1Builtin = isBuiltin(cmd1);
-                        boolean isCmd2Builtin = isBuiltin(cmd2);
-
-                        if (isCmd1Builtin && !isCmd2Builtin) {
-                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                            PrintStream temporaryOut = new PrintStream(baos);
-                            System.setOut(temporaryOut);
-
-                            currentDir = executeBuiltin(cmd1, cmd1Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
-
-                            System.setOut(originalOut);
-                            String outputData = baos.toString();
-
-                            try {
-                                ProcessBuilder pb = new ProcessBuilder(cmd2Args).directory(currentDir);
-                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                                Process p = pb.start();
-
-                                p.getOutputStream().write(outputData.getBytes());
-                                p.getOutputStream().flush();
-                                p.getOutputStream().close();
-                                p.waitFor();
-                            } catch (Exception e) {
-                                // Fallback
-                            }
+                for (String pipeSegment : pipeCommands) {
+                    List<String> segmentArgs = parseArguments(pipeSegment.trim());
+                    if (!segmentArgs.isEmpty()) {
+                        if (isBuiltin(segmentArgs.get(0))) {
+                            holdsBuiltin = true;
                         }
-                        else if (!isCmd1Builtin && isCmd2Builtin) {
-                            try {
-                                ProcessBuilder pb = new ProcessBuilder(cmd1Args).directory(currentDir);
-                                Process p = pb.start();
-                                p.waitFor();
+                        ProcessBuilder pb = new ProcessBuilder(segmentArgs).directory(currentDir);
+                        builders.add(pb);
+                    }
+                }
 
-                                currentDir = executeBuiltin(cmd2, cmd2Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
-                            } catch (Exception e) {
-                                // Fallback
-                            }
-                        }
-                        else if (!isCmd1Builtin && !isCmd2Builtin) {
-                            try {
-                                ProcessBuilder pb1 = new ProcessBuilder(cmd1Args).directory(currentDir);
-                                ProcessBuilder pb2 = new ProcessBuilder(cmd2Args).directory(currentDir);
+                if (!builders.isEmpty()) {
+                    // Fallback to sequential emulation if builtins exist inside a segment
+                    if (holdsBuiltin) {
+                        try {
+                            String runningInputBuffer = "";
+                            for (int i = 0; i < builders.size(); i++) {
+                                ProcessBuilder pb = builders.get(i);
+                                List<String> args = pb.command();
+                                String cmd = args.get(0);
 
-                                pb1.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                PrintStream temporaryOut = new PrintStream(baos);
+                                System.setOut(temporaryOut);
 
-                                List<Process> pipeline = ProcessBuilder.startPipeline(List.of(pb1, pb2));
-                                for (Process p : pipeline) {
+                                if (isBuiltin(cmd)) {
+                                    currentDir = executeBuiltin(cmd, args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+                                } else {
+                                    System.setOut(originalOut);
+                                    Process p = pb.start();
+                                    if (!runningInputBuffer.isEmpty()) {
+                                        p.getOutputStream().write(runningInputBuffer.getBytes());
+                                        p.getOutputStream().flush();
+                                        p.getOutputStream().close();
+                                    }
+                                    
+                                    BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()));
+                                    String line;
+                                    StringBuilder processOut = new StringBuilder();
+                                    while ((line = reader.readLine()) != null) {
+                                        processOut.append(line).append("\n");
+                                    }
                                     p.waitFor();
+                                    runningInputBuffer = processOut.toString();
+                                    System.setOut(temporaryOut);
+                                    System.print(runningInputBuffer);
                                 }
-                            } catch (Exception e) {
-                                // Fallback
+
+                                System.setOut(originalOut);
+                                runningInputBuffer = baos.toString();
                             }
+                            System.out.print(runningInputBuffer);
+                            System.out.flush();
+                        } catch (Exception e) {
+                            // Emulation fallback
+                        }
+                    } else {
+                        // Clean, native OS stream pipelining for arbitrary N commands
+                        try {
+                            builders.get(0).redirectInput(ProcessBuilder.Redirect.INHERIT);
+                            builders.get(builders.size() - 1).redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            builders.get(builders.size() - 1).redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                            List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+                            for (Process p : pipeline) {
+                                p.waitFor();
+                            }
+                        } catch (Exception e) {
+                            // Stream pipe fallback
                         }
                     }
-                    continue;
                 }
+                continue;
             }
 
             List<String> rawArgsList = parseArguments(input);
@@ -659,7 +667,6 @@ public class Main {
                 String statusField = String.format("%-24s", job.status);
                 String cmdOutput = job.commandString;
                 
-                // FIXED: Strip any trailing ampersand cleanly for listed output match
                 if (job.status.equals("Done") && cmdOutput.endsWith(" &")) {
                     cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
                 }
@@ -690,7 +697,6 @@ public class Main {
                 String statusField = String.format("%-24s", "Done");
                 String cmdOutput = job.commandString;
                 
-                // FIXED: Strip trailing spaces/ampersands cleanly here too
                 if (cmdOutput.endsWith(" &")) {
                     cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
                 }
