@@ -560,7 +560,6 @@ public class Main {
                command.equals("cd") || command.equals("type") || command.equals("complete") || command.equals("jobs");
     }
 
-    // FIXED: Signature changed from void to File to propagate tracking updates seamlessly
     private static File executeBuiltin(String command, List<String> argsList, File currentDir, Map<String, String> completionRegistry, List<BackgroundJob> backgroundJobs, String input, PrintStream originalOut) throws Exception {
         if (command.equals("exit")) {
             System.exit(0);
@@ -595,7 +594,6 @@ public class Main {
             try {
                 targetDir = targetDir.getCanonicalFile();
                 if (targetDir.exists() && targetDir.isDirectory()) {
-                    // FIXED: Reassigning directory variable reference directly to affect local execution loops
                     currentDir = targetDir;
                 } else {
                     System.out.print("cd: " + targetPath + ": No such file or directory\n");
@@ -660,6 +658,8 @@ public class Main {
                 
                 String statusField = String.format("%-24s", job.status);
                 String cmdOutput = job.commandString;
+                
+                // FIXED: Strip any trailing ampersand cleanly for listed output match
                 if (job.status.equals("Done") && cmdOutput.endsWith(" &")) {
                     cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
                 }
@@ -689,6 +689,8 @@ public class Main {
                 
                 String statusField = String.format("%-24s", "Done");
                 String cmdOutput = job.commandString;
+                
+                // FIXED: Strip trailing spaces/ampersands cleanly here too
                 if (cmdOutput.endsWith(" &")) {
                     cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
                 }
