@@ -388,21 +388,59 @@ public class Main {
                     }
 
                 } else if (command.equals("jobs")) {
-                    // Reap completed jobs and display any that haven't been shown
-                    reapJobs(originalOut, true);
-                    // Print all remaining (running) jobs
+                    // First mark completed jobs
                     for (Job job : jobList) {
-                        char marker;
-                        if (job.jobNumber == currentJobNumber) {
-                            marker = '+';
-                        } else if (job.jobNumber == previousJobNumber) {
-                            marker = '-';
-                        } else {
-                            marker = ' ';
+                        if (!job.process.isAlive()) {
+                            job.status = "Done";
                         }
-                        String statusField = String.format("%-24s", job.status);
-                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
                     }
+                    
+                    // Print all running jobs first
+                    for (Job job : jobList) {
+                        if (job.status.equals("Running")) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
+                        }
+                    }
+                    
+                    // Then display and remove done jobs (only those not shown yet)
+                    List<Job> jobsToRemove = new ArrayList<>();
+                    for (Job job : jobList) {
+                        if (job.status.equals("Done") && !shownDoneJobs.contains(job.jobNumber)) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+                            shownDoneJobs.add(job.jobNumber);
+                            jobsToRemove.add(job);
+                        }
+                    }
+                    
+                    // Remove done jobs
+                    jobList.removeAll(jobsToRemove);
+                    
+                    // Update current/previous if needed
+                    if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == currentJobNumber)) {
+                        currentJobNumber = previousJobNumber;
+                        previousJobNumber = -1;
+                    } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
+                        previousJobNumber = -1;
+                    }
+                    
                     originalOut.flush();
 
                 } else {
