@@ -88,6 +88,7 @@ public class Main {
                             }
                             
                             if (matchedFiles.size() == 1) {
+                                // Single unique match remaining -> apply trailing formatting characters safely
                                 File matchFile = matchedFiles.get(0);
                                 String completedToken;
                                 if (matchFile.isDirectory()) {
@@ -101,34 +102,49 @@ public class Main {
                                 System.out.print(completion);
                                 System.out.flush();
                             } 
-                            // CRITICAL CHANGE: Handle multiple filename/directory matches
+                            // CRITICAL CHANGE: Implement LCP calculation logic for filename matches
                             else if (matchedFiles.size() > 1) {
-                                if (!lastKeyWasTab) {
-                                    // First tab press: Ring the bell
-                                    System.out.print("\u0007");
+                                List<String> fileNames = new ArrayList<>();
+                                for (File file : matchedFiles) {
+                                    fileNames.add(file.getName());
+                                }
+                                
+                                String lcp = findLongestCommonPrefix(fileNames);
+                                
+                                if (lcp.length() > prefix.length()) {
+                                    // Partially complete up to LCP without appending trailing slash/space yet
+                                    String completedToken = dirPath + lcp;
+                                    String completion = completedToken.substring(token.length());
+                                    inputBuffer.append(completion);
+                                    System.out.print(completion);
                                     System.out.flush();
+                                    currentKeyIsTab = false; // Reset toggle since we advanced the text buffer
                                 } else {
-                                    // Second tab press: Format and display matching targets alphabetically
-                                    List<String> formattedMatches = new ArrayList<>();
-                                    for (File file : matchedFiles) {
-                                        if (file.isDirectory()) {
-                                            formattedMatches.add(file.getName() + "/");
-                                        } else {
-                                            formattedMatches.add(file.getName());
+                                    // LCP matches current text -> Fall back to sequential tab checks
+                                    if (!lastKeyWasTab) {
+                                        System.out.print("\u0007");
+                                        System.out.flush();
+                                    } else {
+                                        List<String> formattedMatches = new ArrayList<>();
+                                        for (File file : matchedFiles) {
+                                            if (file.isDirectory()) {
+                                                formattedMatches.add(file.getName() + "/");
+                                            } else {
+                                                formattedMatches.add(file.getName());
+                                            }
                                         }
-                                    }
-                                    Collections.sort(formattedMatches);
+                                        Collections.sort(formattedMatches);
 
-                                    System.out.print("\r\n");
-                                    for (int i = 0; i < formattedMatches.size(); i++) {
-                                        System.out.print(formattedMatches.get(i));
-                                        if (i < formattedMatches.size() - 1) {
-                                            System.out.print("  "); // Separate with two spaces
+                                        System.out.print("\r\n");
+                                        for (int i = 0; i < formattedMatches.size(); i++) {
+                                            System.out.print(formattedMatches.get(i));
+                                            if (i < formattedMatches.size() - 1) {
+                                                System.out.print("  ");
+                                            }
                                         }
+                                        System.out.print("\r\n$ " + currentText);
+                                        System.out.flush();
                                     }
-                                    // Redisplay prompt and original input string line buffer
-                                    System.out.print("\r\n$ " + currentText);
-                                    System.out.flush();
                                 }
                             } else {
                                 System.out.print("\u0007"); 
