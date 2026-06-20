@@ -30,7 +30,7 @@ public class Main {
             System.out.flush();
 
             StringBuilder inputBuffer = new StringBuilder();
-            boolean lastKeyWasTab = false; // Tracks consecutive Tab presses
+            boolean lastKeyWasTab = false; 
 
             while (true) {
                 int readByte = in.read();
@@ -91,30 +91,40 @@ public class Main {
                         Collections.sort(candidates);
 
                         if (candidates.size() == 1) {
-                            // Single match: Autocomplete immediately
+                            // Single unique match: complete fully with a trailing space
                             String match = candidates.get(0);
                             String completion = (match + " ").substring(currentText.length());
                             inputBuffer.append(completion);
                             System.out.print(completion);
                             System.out.flush();
                         } else if (candidates.size() > 1) {
-                            // Multiple matches found
-                            if (!lastKeyWasTab) {
-                                // First Tab press: Ring the bell
-                                System.out.print("\u0007");
+                            // Multiple matches: Calculate the Longest Common Prefix (LCP)
+                            String lcp = findLongestCommonPrefix(candidates);
+                            
+                            if (lcp.length() > currentText.length()) {
+                                // We can partially complete up to the LCP!
+                                String completion = lcp.substring(currentText.length());
+                                inputBuffer.append(completion);
+                                System.out.print(completion);
                                 System.out.flush();
+                                // Reset tab toggle state since we performed a visual expansion action
+                                currentKeyIsTab = false; 
                             } else {
-                                // Second Tab press: Print all matches in alphabetical order
-                                System.out.print("\r\n");
-                                for (int i = 0; i < candidates.size(); i++) {
-                                    System.out.print(candidates.get(i));
-                                    if (i < candidates.size() - 1) {
-                                        System.out.print("  "); // Two spaces for readability
+                                // No further LCP expansion possible, fall back to sequential tabs
+                                if (!lastKeyWasTab) {
+                                    System.out.print("\u0007");
+                                    System.out.flush();
+                                } else {
+                                    System.out.print("\r\n");
+                                    for (int i = 0; i < candidates.size(); i++) {
+                                        System.out.print(candidates.get(i));
+                                        if (i < candidates.size() - 1) {
+                                            System.out.print("  "); 
+                                        }
                                     }
+                                    System.out.print("\r\n$ " + currentText);
+                                    System.out.flush();
                                 }
-                                // Reprint prompt and keep the original prefix intact
-                                System.out.print("\r\n$ " + currentText);
-                                System.out.flush();
                             }
                         } else {
                             System.out.print("\u0007"); 
@@ -132,7 +142,6 @@ public class Main {
                     System.out.flush();
                 }
 
-                // Update the state for the next keypress evaluation
                 lastKeyWasTab = currentKeyIsTab;
             }
 
@@ -324,6 +333,23 @@ public class Main {
         try {
             new ProcessBuilder("/bin/sh", "-c", "stty sane < /dev/tty").start().waitFor();
         } catch (Exception e) {}
+    }
+
+    // Helper method to find the longest common prefix among a list of matching strings
+    private static String findLongestCommonPrefix(List<String> strings) {
+        if (strings == null || strings.isEmpty()) {
+            return "";
+        }
+        String prefix = strings.get(0);
+        for (int i = 1; i < strings.size(); i++) {
+            while (strings.get(i).indexOf(prefix) != 0) {
+                prefix = prefix.substring(0, prefix.length() - 1);
+                if (prefix.isEmpty()) {
+                    return "";
+                }
+            }
+        }
+        return prefix;
     }
 
     private static List<String> parseArguments(String input) {
