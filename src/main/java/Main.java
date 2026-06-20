@@ -208,7 +208,7 @@ public class Main {
                                     String completion = completedToken.substring(token.length());
                                     inputBuffer.append(completion);
                                     System.out.print(completion);
-                                    System.out.flush(); // FIXED: Changed from System.flush()
+                                    System.out.flush();
                                 } 
                                 else if (matchedFiles.size() > 1) {
                                     List<String> fileNames = new ArrayList<>();
@@ -295,7 +295,7 @@ public class Main {
                                 String completion = (match + " ").substring(currentText.length());
                                 inputBuffer.append(completion);
                                 System.out.print(completion);
-                                System.out.flush(); // FIXED: Changed from System.flush()
+                                System.out.flush();
                             } else if (candidates.size() > 1) {
                                 String lcp = findLongestCommonPrefix(candidates);
                                 if (lcp.length() > currentText.length()) {
@@ -525,7 +525,8 @@ public class Main {
                         }
                         
                         String statusField = String.format("%-24s", job.status);
-                        System.out.print("[ " + job.jobNumber + " ] " + marker + "  " + statusField + job.commandString + "\n");
+                        // FIXED: Adjusted bracket formatting and marker attachment spacing
+                        System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.commandString + "\n");
                     }
                     System.setOut(originalOut);
                     System.out.flush();
@@ -614,7 +615,8 @@ public class Main {
                     cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
                 }
                 
-                System.out.print("[ " + job.jobNumber + " ] " + marker + "  " + statusField + cmdOutput + "\n");
+                // FIXED: Adjusted bracket formatting and marker attachment spacing
+                System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + cmdOutput + "\n");
                 jobsToRemove.add(job);
             }
         }
