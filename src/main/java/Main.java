@@ -345,6 +345,38 @@ public class Main {
                 continue;
             }
 
+            // --- CRITICAL PIPELINE PROCESSING INTERCEPT ---
+            if (input.contains("|")) {
+                String[] pipeCommands = input.split("\\|");
+                if (pipeCommands.length == 2) {
+                    List<String> cmd1Args = parseArguments(pipeCommands[0].trim());
+                    List<String> cmd2Args = parseArguments(pipeCommands[1].trim());
+
+                    if (!cmd1Args.isEmpty() && !cmd2Args.isEmpty()) {
+                        try {
+                            ProcessBuilder pb1 = new ProcessBuilder(cmd1Args).directory(currentDir);
+                            ProcessBuilder pb2 = new ProcessBuilder(cmd2Args).directory(currentDir);
+
+                            // Pipe stdout of cmd1 to stdin of cmd2 natively
+                            pb1.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                            pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                            List<ProcessBuilder> builders = List.of(pb1, pb2);
+                            List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+
+                            // Block main REPL until the final pipeline leaf commands terminate completely
+                            for (Process p : pipeline) {
+                                p.waitFor();
+                            }
+                        } catch (Exception e) {
+                            System.out.print("pipeline: command execution failed\n");
+                        }
+                    }
+                    continue;
+                }
+            }
+
             List<String> rawArgsList = parseArguments(input);
             if (rawArgsList.isEmpty()) {
                 continue;
@@ -510,7 +542,6 @@ public class Main {
 
                 // 7. Handle "jobs"
                 else if (command.equals("jobs")) {
-                    // Update dead background entries to "Done" in place
                     for (BackgroundJob job : backgroundJobs) {
                         if (job.process != null && !job.process.isAlive()) {
                             job.status = "Done";
@@ -580,7 +611,6 @@ public class Main {
                             Process process = pb.start();
                             
                             if (isBackgroundJob) {
-                                // CRITICAL CHANGE: Implement recycling job number assignment logic
                                 int nextJobNumber = 1;
                                 if (!backgroundJobs.isEmpty()) {
                                     int maxJobNum = 0;
