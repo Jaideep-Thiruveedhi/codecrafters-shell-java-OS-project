@@ -16,7 +16,6 @@ public class Main {
                 continue;
             }
 
-            // Parse the input into arguments, respecting single quotes
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -114,40 +113,46 @@ public class Main {
         scanner.close();
     }
 
-    // Helper method to parse CLI inputs into distinct arguments while handling single quotes
+    // Comprehensive argument parser handling unquoted, single-quoted, and double-quoted contexts
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
+        
         boolean inSingleQuotes = false;
-        boolean hasChars = false; // Tracks if we have processed any characters for the current argument
+        boolean inDoubleQuotes = false;
+        boolean hasChars = false; 
 
         for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(charIndex(i, input));
+            char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuotes) {
+                // Toggle single quote state if we aren't wrapped in double quotes
                 inSingleQuotes = !inSingleQuotes;
-                hasChars = true; // Handles empty quotes '' matching correctly
-            } else if (c == ' ' && !inSingleQuotes) {
+                hasChars = true; 
+            } else if (c == '"' && !inSingleQuotes) {
+                // Toggle double quote state if we aren't wrapped in single quotes
+                inDoubleQuotes = !inDoubleQuotes;
+                hasChars = true;
+            } else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
+                // Space acts as a delimiter only when completely outside of any quotes
                 if (hasChars) {
                     result.add(currentArg.toString());
                     currentArg.setLength(0);
                     hasChars = false;
                 }
             } else {
+                // Add regular characters literally to the current token segment
                 currentArg.append(c);
                 hasChars = true;
             }
         }
 
+        // Catch the remaining token left behind at the end of the loop
         if (hasChars) {
             result.add(currentArg.toString());
         }
 
         return result;
-    }
-
-    private static int charIndex(int i, String input) {
-        return i;
     }
 
     private static String getPath(String command) {
