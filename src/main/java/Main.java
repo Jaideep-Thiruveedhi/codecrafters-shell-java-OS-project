@@ -1,23 +1,86 @@
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        Scanner scanner = new Scanner(System.in);
         File currentDir = new File(System.getProperty("user.dir"));
 
-        // Save original streams to restore them after each command cycle
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
 
-        while (true) {
-            System.out.print("$ ");
-            String input = scanner.nextLine().trim();
+        // Put the terminal into raw mode so we can capture tab character hits instantly
+        try {
+            ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c", "stty -echo -icanon min 1 < /dev/tty");
+            pb.start().waitFor();
+        } catch (Exception e) {
+            // Fallback for environments lacking dev/tty cleanly
+        }
 
+        InputStream in = System.in;
+
+        while (true) {
+            // Use \r to return to the beginning of the line properly in raw mode
+            System.out.print("\r$ ");
+            System.out.flush();
+
+            StringBuilder inputBuffer = new StringBuilder();
+
+            while (true) {
+                int readByte = in.read();
+                if (readByte == -1) {
+                    break;
+                }
+
+                char c = (char) readByte;
+
+                // Handle Enter key (\n or \r)
+                if (c == '\n' || c == '\r') {
+                    System.out.print("\r\n");
+                    break;
+                }
+                // Handle Backspace (\b or 127 ASCII)
+                else if (c == '\b' || readByte == 127) {
+                    if (inputBuffer.length() > 0) {
+                        inputBuffer.deleteCharAt(inputBuffer.length() - 1);
+                        // Erase character from the terminal screen
+                        System.out.print("\b \b");
+                        System.out.flush();
+                    }
+                }
+                // Handle Tab key (\t)
+                else if (c == '\t') {
+                    String currentText = inputBuffer.toString();
+                    
+                    // Autocomplete checks
+                    if ("echo".startsWith(currentText) && !currentText.isEmpty()) {
+                        String completion = "echo ".substring(currentText.length());
+                        inputBuffer.append(completion);
+                        System.out.print(completion);
+                        System.out.flush();
+                    } else if ("exit".startsWith(currentText) && !currentText.isEmpty()) {
+                        String completion = "exit ".substring(currentText.length());
+                        inputBuffer.append(completion);
+                        System.out.print(completion);
+                        System.out.flush();
+                    } else {
+                        // Ring the terminal bell if no match found
+                        System.out.print("\u0007");
+                        System.out.flush();
+                    }
+                }
+                // Handle normal characters
+                else {
+                    inputBuffer.append(c);
+                    System.out.print(c);
+                    System.out.flush();
+                }
+            }
+
+            String input = inputBuffer.toString().trim();
             if (input.isEmpty()) {
                 continue;
             }
@@ -31,38 +94,29 @@ public class Main {
             String redirectOutFile = null;
             boolean appendOut = false; 
             String redirectErrFile = null;
-            boolean appendErr = false; // Tracks whether to overwrite or append stderr
+            boolean appendErr = false; 
             
             List<String> argsList = new ArrayList<>();
 
             for (int i = 0; i < rawArgsList.size(); i++) {
                 String arg = rawArgsList.get(i);
-                
-                // Handle stdout overwrite (> or 1>)
                 if ((arg.equals(">") || arg.equals("1>")) && i + 1 < rawArgsList.size()) {
                     redirectOutFile = rawArgsList.get(i + 1);
                     appendOut = false;
                     i++; 
-                } 
-                // Handle stdout append (>> or 1>>)
-                else if ((arg.equals(">>") || arg.equals("1>>")) && i + 1 < rawArgsList.size()) {
+                } else if ((arg.equals(">>") || arg.equals("1>>")) && i + 1 < rawArgsList.size()) {
                     redirectOutFile = rawArgsList.get(i + 1);
                     appendOut = true;
                     i++;
-                }
-                // Handle stderr overwrite (2>)
-                else if (arg.equals("2>") && i + 1 < rawArgsList.size()) {
+                } else if (arg.equals("2>") && i + 1 < rawArgsList.size()) {
                     redirectErrFile = rawArgsList.get(i + 1);
                     appendErr = false;
                     i++;
-                } 
-                // Handle stderr append (2>>)
-                else if (arg.equals("2>>") && i + 1 < rawArgsList.size()) {
+                } else if (arg.equals("2>>") && i + 1 < rawArgsList.size()) {
                     redirectErrFile = rawArgsList.get(i + 1);
                     appendErr = true;
                     i++;
-                }
-                else {
+                } else {
                     argsList.add(arg);
                 }
             }
@@ -73,7 +127,6 @@ public class Main {
 
             String command = argsList.get(0);
 
-            // Set up streams dynamically based on parsed flags
             PrintStream fileOutStream = null;
             PrintStream fileErrStream = null;
 
@@ -88,7 +141,6 @@ public class Main {
                 if (redirectErrFile != null) {
                     File errFile = new File(redirectErrFile);
                     if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
-                    // Pass appendErr flag (true for append mode, false for overwrite mode)
                     fileErrStream = new PrintStream(new FileOutputStream(errFile, appendErr));
                     System.setErr(fileErrStream);
                 }
@@ -107,12 +159,12 @@ public class Main {
                             sb.append(" ");
                         }
                     }
-                    System.out.println(sb.toString());
+                    System.out.print(sb.toString() + "\r\n");
                 } 
 
                 // 3. Handle "pwd"
                 else if (command.equals("pwd")) {
-                    System.out.println(currentDir.getAbsolutePath());
+                    System.out.print(currentDir.getAbsolutePath() + "\r\n");
                 }
 
                 // 4. Handle "cd"
@@ -135,10 +187,10 @@ public class Main {
                         if (targetDir.exists() && targetDir.isDirectory()) {
                             currentDir = targetDir;
                         } else {
-                            System.out.println("cd: " + targetPath + ": No such file or directory");
+                            System.out.print("cd: " + targetPath + ": No such file or directory\r\n");
                         }
                     } catch (Exception e) {
-                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                        System.out.print("cd: " + targetPath + ": No such file or directory\r\n");
                     }
                 }
 
@@ -147,13 +199,13 @@ public class Main {
                     if (argsList.size() > 1) {
                         String arg = argsList.get(1);
                         if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
-                            System.out.println(arg + " is a shell builtin");
+                            System.out.print(arg + " is a shell builtin\r\n");
                         } else {
                             String fullPath = getPath(arg);
                             if (fullPath != null) {
-                                System.out.println(arg + " is " + fullPath);
+                                System.out.print(arg + " is " + fullPath + "\r\n");
                             } else {
-                                System.out.println(arg + ": not found");
+                                System.out.print(arg + ": not found\r\n");
                             }
                         }
                     }
@@ -167,7 +219,6 @@ public class Main {
                             ProcessBuilder pb = new ProcessBuilder(argsList);
                             pb.directory(currentDir);
                             
-                            // Route standard output properly
                             if (redirectOutFile != null) {
                                 if (appendOut) {
                                     pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectOutFile)));
@@ -178,7 +229,6 @@ public class Main {
                                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                             }
 
-                            // Route standard error properly using appendTo for append mode
                             if (redirectErrFile != null) {
                                 if (appendErr) {
                                     pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(redirectErrFile)));
@@ -194,14 +244,13 @@ public class Main {
                             Process process = pb.start();
                             process.waitFor();
                         } catch (Exception e) {
-                            System.out.println(command + ": command not found");
+                            System.out.print(command + ": command not found\r\n");
                         }
                     } else {
-                        System.out.println(command + ": command not found");
+                        System.out.print(command + ": command not found\r\n");
                     }
                 }
             } finally {
-                // Restore original system streams and clean up files
                 if (fileOutStream != null) {
                     fileOutStream.flush();
                     fileOutStream.close();
@@ -215,7 +264,10 @@ public class Main {
             }
         }
         
-        scanner.close();
+        // Reset terminal properties back to normal before exiting
+        try {
+            new ProcessBuilder("/bin/sh", "-c", "stty sane < /dev/tty").start().waitFor();
+        } catch (Exception e) {}
     }
 
     private static List<String> parseArguments(String input) {
