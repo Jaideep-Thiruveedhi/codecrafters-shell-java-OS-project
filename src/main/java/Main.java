@@ -19,7 +19,6 @@ public class Main {
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
 
-        // Registry to hold programmable completion mappings (Command -> Script Path)
         Map<String, String> completionRegistry = new HashMap<>();
 
         // Put the terminal into raw mode
@@ -71,7 +70,6 @@ public class Main {
                             String[] parts = currentText.split(" ", 2);
                             String baseCommand = parts[0];
 
-                            // Check if a programmable completer script is registered
                             if (completionRegistry.containsKey(baseCommand)) {
                                 String scriptPath = completionRegistry.get(baseCommand);
                                 try {
@@ -150,7 +148,6 @@ public class Main {
                                     System.out.flush();
                                 }
                             } 
-                            // --- FALLBACK: Standard Filename/Directory Completion ---
                             else {
                                 int lastSpaceIndex = currentText.lastIndexOf(' ');
                                 String token = currentText.substring(lastSpaceIndex + 1);
@@ -239,7 +236,7 @@ public class Main {
                                 }
                             }
                         } 
-                        // --- CASE 2: COMMAND COMPLETION (Input has no spaces) ---
+                        // --- CASE 2: COMMAND COMPLETION ---
                         else {
                             Set<String> candidatesSet = new HashSet<>();
                             
@@ -312,12 +309,6 @@ public class Main {
                         System.out.flush();
                     }
                 }
-                // Handle normal characters
-                else {
-                    inputBuffer.append(c);
-                    System.out.print(c);
-                    System.out.flush();
-                }
 
                 lastKeyWasTab = currentKeyIsTab;
             }
@@ -361,6 +352,17 @@ public class Main {
                 } else {
                     argsList.add(arg);
                 }
+            }
+
+            if (argsList.isEmpty()) {
+                continue;
+            }
+
+            // --- CRITICAL BACKGROUND JOB CHECK ---
+            boolean isBackgroundJob = false;
+            if (argsList.get(argsList.size() - 1).equals("&")) {
+                isBackgroundJob = true;
+                argsList.remove(argsList.size() - 1); // Remove from executable context arguments
             }
 
             if (argsList.isEmpty()) {
@@ -479,9 +481,9 @@ public class Main {
                     }
                 }
 
-                // 7. Handle "jobs" (Registered stub implementation)
+                // 7. Handle "jobs"
                 else if (command.equals("jobs")) {
-                    // Empty implementation for now - produces no output
+                    // Empty implementation
                 }
 
                 // 8. Handle external program execution
@@ -515,7 +517,14 @@ public class Main {
                             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
                             Process process = pb.start();
-                            process.waitFor();
+                            
+                            // CRITICAL CHANGE: Route processing based on background job presence
+                            if (isBackgroundJob) {
+                                System.out.print("[1] " + process.pid() + "\r\n");
+                                System.out.flush();
+                            } else {
+                                process.waitFor();
+                            }
                         } catch (Exception e) {
                             System.out.print(command + ": command not found\r\n");
                         }
