@@ -31,6 +31,7 @@ public class Main {
             String redirectOutFile = null;
             boolean appendOut = false; 
             String redirectErrFile = null;
+            boolean appendErr = false; // Tracks whether to overwrite or append stderr
             
             List<String> argsList = new ArrayList<>();
 
@@ -49,11 +50,18 @@ public class Main {
                     appendOut = true;
                     i++;
                 }
-                // Handle stderr redirection (2>)
+                // Handle stderr overwrite (2>)
                 else if (arg.equals("2>") && i + 1 < rawArgsList.size()) {
                     redirectErrFile = rawArgsList.get(i + 1);
+                    appendErr = false;
                     i++;
                 } 
+                // Handle stderr append (2>>)
+                else if (arg.equals("2>>") && i + 1 < rawArgsList.size()) {
+                    redirectErrFile = rawArgsList.get(i + 1);
+                    appendErr = true;
+                    i++;
+                }
                 else {
                     argsList.add(arg);
                 }
@@ -80,7 +88,8 @@ public class Main {
                 if (redirectErrFile != null) {
                     File errFile = new File(redirectErrFile);
                     if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
-                    fileErrStream = new PrintStream(new FileOutputStream(errFile, false));
+                    // Pass appendErr flag (true for append mode, false for overwrite mode)
+                    fileErrStream = new PrintStream(new FileOutputStream(errFile, appendErr));
                     System.setErr(fileErrStream);
                 }
 
@@ -158,7 +167,7 @@ public class Main {
                             ProcessBuilder pb = new ProcessBuilder(argsList);
                             pb.directory(currentDir);
                             
-                            // Route standard output properly using appendTo for append mode
+                            // Route standard output properly
                             if (redirectOutFile != null) {
                                 if (appendOut) {
                                     pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectOutFile)));
@@ -169,9 +178,13 @@ public class Main {
                                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                             }
 
-                            // Route standard error
+                            // Route standard error properly using appendTo for append mode
                             if (redirectErrFile != null) {
-                                pb.redirectError(new File(redirectErrFile));
+                                if (appendErr) {
+                                    pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(redirectErrFile)));
+                                } else {
+                                    pb.redirectError(new File(redirectErrFile));
+                                }
                             } else {
                                 pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                             }
