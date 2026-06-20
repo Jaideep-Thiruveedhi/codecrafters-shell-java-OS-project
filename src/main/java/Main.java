@@ -390,6 +390,7 @@ public class Main {
                         }
                     }
                     // Print all tracked jobs with correct markers
+                    List<Job> doneJobs = new ArrayList<>();
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
                         char marker;
@@ -402,9 +403,18 @@ public class Main {
                         }
                         // Status padded to 24 chars total
                         String statusField = String.format("%-24s", job.status);
-                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
+                        if (job.status.equals("Done")) {
+                            // Done jobs: no trailing &
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+                            doneJobs.add(job);
+                        } else {
+                            // Running jobs: with trailing &
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
+                        }
                     }
                     originalOut.flush();
+                    // Remove completed jobs so they don't appear in future calls
+                    jobList.removeAll(doneJobs);
 
                 } else {
                     String executablePath = getPath(command);
