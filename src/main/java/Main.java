@@ -6,10 +6,10 @@ public class Main {
 
         while (true) {
             System.out.print("$ ");
-            String input = scanner.nextLine();
+            String input = scanner.nextLine().trim();
 
-            // Check if the user entered the exit command
-            if (input.equals("exit 0")) {
+            // Check if the command starts with "exit"
+            if (input.equals("exit") || input.startsWith("exit ")) {
                 break; // Exit the loop and close the shell
             }
 
