@@ -388,8 +388,8 @@ public class Main {
                     }
 
                 } else if (command.equals("jobs")) {
-                    // Reap completed jobs first (show any that haven't been shown yet)
-                    reapJobs(originalOut, true);
+                    // Reap completed jobs silently (don't print, just remove)
+                    reapJobs(originalOut, false);
                     // Print all remaining (running) jobs
                     for (Job job : jobList) {
                         char marker;
