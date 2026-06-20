@@ -393,7 +393,7 @@ public class Main {
                         char marker;
                         if (i == jobList.size() - 1) {
                             marker = '+';
-                        } else if (i == jobList.size() - 2) {
+                        } else if (jobList.size() > 2 && i == jobList.size() - 2) {
                             marker = '-';
                         } else {
                             marker = ' ';
@@ -533,7 +533,7 @@ public class Main {
                     char marker;
                     if (i == jobList.size() - 1) {
                         marker = '+';
-                    } else if (i == jobList.size() - 2) {
+                    } else if (jobList.size() > 2 && i == jobList.size() - 2) {
                         marker = '-';
                     } else {
                         marker = ' ';
