@@ -249,6 +249,7 @@ public class Main {
                             if ("cd".startsWith(currentText)) candidatesSet.add("cd");
                             if ("type".startsWith(currentText)) candidatesSet.add("type");
                             if ("complete".startsWith(currentText)) candidatesSet.add("complete");
+                            if ("jobs".startsWith(currentText)) candidatesSet.add("jobs");
 
                             String pathEnv = System.getenv("PATH");
                             if (pathEnv != null) {
@@ -439,7 +440,7 @@ public class Main {
                 else if (command.equals("type")) {
                     if (argsList.size() > 1) {
                         String arg = argsList.get(1);
-                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete")) {
+                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete") || arg.equals("jobs")) {
                             System.out.print(arg + " is a shell builtin\r\n");
                         } else {
                             String fullPath = getPath(arg);
@@ -471,7 +472,6 @@ public class Main {
                             String cmdTarget = argsList.get(3);
                             completionRegistry.put(cmdTarget, scriptPath);
                         }
-                        // CRITICAL CHANGE: Handle the unregistration flag (-r)
                         else if (actionFlag.equals("-r")) {
                             String cmdTarget = argsList.get(2);
                             completionRegistry.remove(cmdTarget);
@@ -479,7 +479,12 @@ public class Main {
                     }
                 }
 
-                // 7. Handle external program execution
+                // 7. Handle "jobs" (Registered stub implementation)
+                else if (command.equals("jobs")) {
+                    // Empty implementation for now - produces no output
+                }
+
+                // 8. Handle external program execution
                 else {
                     String executablePath = getPath(command);
                     if (executablePath != null) {
