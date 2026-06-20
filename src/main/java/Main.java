@@ -16,47 +16,55 @@ public class Main {
                 continue;
             }
 
+            // Parse the input into arguments, respecting single quotes
+            List<String> argsList = parseArguments(input);
+            if (argsList.isEmpty()) {
+                continue;
+            }
+
+            String command = argsList.get(0);
+
             // 1. Handle "exit"
-            if (input.equals("exit") || input.startsWith("exit ")) {
+            if (command.equals("exit")) {
                 break;
             }
 
             // 2. Handle "echo"
-            else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+            else if (command.equals("echo")) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 1; i < argsList.size(); i++) {
+                    sb.append(argsList.get(i));
+                    if (i < argsList.size() - 1) {
+                        sb.append(" ");
+                    }
+                }
+                System.out.println(sb.toString());
             } 
 
             // 3. Handle "pwd"
-            else if (input.equals("pwd")) {
+            else if (command.equals("pwd")) {
                 System.out.println(currentDir.getAbsolutePath());
             }
 
-            // 4. Handle "cd" (Handles Absolute, Relative, and ~ Home Directory)
-            else if (input.startsWith("cd ")) {
-                String targetPath = input.substring(3).trim();
+            // 4. Handle "cd"
+            else if (command.equals("cd")) {
+                String targetPath = argsList.size() > 1 ? argsList.get(1) : "~";
                 File targetDir;
 
-                // Handle the tilde shortcut for the home directory
                 if (targetPath.equals("~")) {
                     String homeEnv = System.getenv("HOME");
-                    // Fallback to USERPROFILE if testing locally on Windows, though CodeCrafters remote runs on Linux
                     if (homeEnv == null) {
                         homeEnv = System.getenv("USERPROFILE");
                     }
                     targetDir = new File(homeEnv);
-                } 
-                // Handle absolute paths
-                else if (targetPath.startsWith("/")) {
+                } else if (targetPath.startsWith("/")) {
                     targetDir = new File(targetPath);
-                } 
-                // Handle relative paths
-                else {
+                } else {
                     targetDir = new File(currentDir, targetPath);
                 }
 
                 try {
                     targetDir = targetDir.getCanonicalFile();
-
                     if (targetDir.exists() && targetDir.isDirectory()) {
                         currentDir = targetDir;
                     } else {
@@ -68,36 +76,28 @@ public class Main {
             }
 
             // 5. Handle "type"
-            else if (input.startsWith("type ")) {
-                String arg = input.substring(5).trim();
-                
-                if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
-                    System.out.println(arg + " is a shell builtin");
-                } else {
-                    String fullPath = getPath(arg);
-                    if (fullPath != null) {
-                        System.out.println(arg + " is " + fullPath);
+            else if (command.equals("type")) {
+                if (argsList.size() > 1) {
+                    String arg = argsList.get(1);
+                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
+                        System.out.println(arg + " is a shell builtin");
                     } else {
-                        System.out.println(arg + ": not found");
+                        String fullPath = getPath(arg);
+                        if (fullPath != null) {
+                            System.out.println(arg + " is " + fullPath);
+                        } else {
+                            System.out.println(arg + ": not found");
+                        }
                     }
                 }
             }
 
-            // 6. Handle external program execution
+            // 6. Handle external program execution (like cat, etc.)
             else {
-                String[] parts = input.split(" ");
-                String command = parts[0];
                 String executablePath = getPath(command);
-                
                 if (executablePath != null) {
-                    List<String> commandList = new ArrayList<>();
-                    commandList.add(command);
-                    for (int i = 1; i < parts.length; i++) {
-                        commandList.add(parts[i]);
-                    }
-                    
                     try {
-                        ProcessBuilder pb = new ProcessBuilder(commandList);
+                        ProcessBuilder pb = new ProcessBuilder(argsList);
                         pb.directory(currentDir);
                         pb.inheritIO();
                         Process process = pb.start();
@@ -106,12 +106,48 @@ public class Main {
                         System.out.println(command + ": command not found");
                     }
                 } else {
-                    System.out.println(input + ": command not found");
+                    System.out.println(command + ": command not found");
                 }
             }
         }
         
         scanner.close();
+    }
+
+    // Helper method to parse CLI inputs into distinct arguments while handling single quotes
+    private static List<String> parseArguments(String input) {
+        List<String> result = new ArrayList<>();
+        StringBuilder currentArg = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean hasChars = false; // Tracks if we have processed any characters for the current argument
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(charIndex(i, input));
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                hasChars = true; // Handles empty quotes '' matching correctly
+            } else if (c == ' ' && !inSingleQuotes) {
+                if (hasChars) {
+                    result.add(currentArg.toString());
+                    currentArg.setLength(0);
+                    hasChars = false;
+                }
+            } else {
+                currentArg.append(c);
+                hasChars = true;
+            }
+        }
+
+        if (hasChars) {
+            result.add(currentArg.toString());
+        }
+
+        return result;
+    }
+
+    private static int charIndex(int i, String input) {
+        return i;
     }
 
     private static String getPath(String command) {
