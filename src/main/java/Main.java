@@ -29,7 +29,7 @@ public class Main {
 
             // --- REDIRECTION PARSING ---
             String redirectOutFile = null;
-            boolean appendOut = false; // Tracks whether to overwrite or append stdout
+            boolean appendOut = false; 
             String redirectErrFile = null;
             
             List<String> argsList = new ArrayList<>();
@@ -73,7 +73,6 @@ public class Main {
                 if (redirectOutFile != null) {
                     File outFile = new File(redirectOutFile);
                     if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
-                    // Pass appendOut flag (true for append, false for overwrite)
                     fileOutStream = new PrintStream(new FileOutputStream(outFile, appendOut));
                     System.setOut(fileOutStream);
                 }
@@ -159,18 +158,18 @@ public class Main {
                             ProcessBuilder pb = new ProcessBuilder(argsList);
                             pb.directory(currentDir);
                             
-                            // Route standard output based on presence of stdout redirection
+                            // Route standard output properly using appendTo for append mode
                             if (redirectOutFile != null) {
-                                // Set ProcessBuilder to append mode if required
-                                pb.redirectOutput(ProcessBuilder.Redirect.to(new File(redirectOutFile)));
-                                if (!appendOut) {
-                                    pb.redirectOutput(new File(redirectOutFile)); // Overwrite mode
+                                if (appendOut) {
+                                    pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectOutFile)));
+                                } else {
+                                    pb.redirectOutput(new File(redirectOutFile));
                                 }
                             } else {
                                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                             }
 
-                            // Route standard error based on presence of stderr redirection
+                            // Route standard error
                             if (redirectErrFile != null) {
                                 pb.redirectError(new File(redirectErrFile));
                             } else {
