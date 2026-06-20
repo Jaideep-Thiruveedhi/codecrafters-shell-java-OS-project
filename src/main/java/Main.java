@@ -388,8 +388,8 @@ public class Main {
                     }
 
                 } else if (command.equals("jobs")) {
-                    // Reap completed jobs silently (don't print, just remove)
-                    reapJobs(originalOut, false);
+                    // Reap completed jobs and display any that haven't been shown
+                    reapJobs(originalOut, true);
                     // Print all remaining (running) jobs
                     for (Job job : jobList) {
                         char marker;
@@ -517,7 +517,7 @@ public class Main {
     /**
      * Checks all background jobs for completion and displays done jobs.
      * Only displays done jobs that haven't been shown yet (tracked in shownDoneJobs).
-     * Removes all done jobs from jobList and updates current/previous job tracking.
+     * Removes all done jobs from jobList.
      */
     private static void reapJobs(PrintStream out, boolean printDone) {
         // Mark completed jobs
@@ -527,7 +527,7 @@ public class Main {
             }
         }
         
-        // Collect jobs to remove and done jobs to display
+        // Collect jobs to remove
         List<Job> jobsToRemove = new ArrayList<>();
         
         for (Job job : jobList) {
@@ -552,15 +552,15 @@ public class Main {
         }
         
         // Remove all done jobs from the job list
-        for (Job job : jobsToRemove) {
-            jobList.remove(job);
-            // Update current/previous tracking if we removed one of them
-            if (job.jobNumber == currentJobNumber) {
-                currentJobNumber = previousJobNumber;
-                previousJobNumber = -1;
-            } else if (job.jobNumber == previousJobNumber) {
-                previousJobNumber = -1;
-            }
+        jobList.removeAll(jobsToRemove);
+        
+        // After removing done jobs, update current/previous if needed
+        // If current job was removed, current becomes previous, previous becomes -1
+        if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == currentJobNumber)) {
+            currentJobNumber = previousJobNumber;
+            previousJobNumber = -1;
+        } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
+            previousJobNumber = -1;
         }
     }
 }
