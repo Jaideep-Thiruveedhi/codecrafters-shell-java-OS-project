@@ -64,51 +64,45 @@ public class Main {
                             int lastSpaceIndex = currentText.lastIndexOf(' ');
                             String token = currentText.substring(lastSpaceIndex + 1);
                             
-                            if (!token.isEmpty()) {
-                                String dirPath = "";
-                                String prefix = token;
-                                File searchDir = currentDir;
+                            String dirPath = "";
+                            String prefix = token;
+                            File searchDir = currentDir;
 
-                                if (token.contains("/")) {
-                                    int lastSlashIndex = token.lastIndexOf('/');
-                                    dirPath = token.substring(0, lastSlashIndex + 1); 
-                                    prefix = token.substring(lastSlashIndex + 1);     
-                                    searchDir = new File(currentDir, dirPath);
-                                }
+                            if (token.contains("/")) {
+                                int lastSlashIndex = token.lastIndexOf('/');
+                                dirPath = token.substring(0, lastSlashIndex + 1); 
+                                prefix = token.substring(lastSlashIndex + 1);     
+                                searchDir = new File(currentDir, dirPath);
+                            }
 
-                                List<File> matchedFiles = new ArrayList<>();
-                                if (searchDir.exists() && searchDir.isDirectory()) {
-                                    File[] files = searchDir.listFiles();
-                                    if (files != null) {
-                                        for (File file : files) {
-                                            if (file.getName().startsWith(prefix)) {
-                                                matchedFiles.add(file);
-                                            }
+                            List<File> matchedFiles = new ArrayList<>();
+                            if (searchDir.exists() && searchDir.isDirectory()) {
+                                File[] files = searchDir.listFiles();
+                                if (files != null) {
+                                    for (File file : files) {
+                                        if (file.getName().startsWith(prefix)) {
+                                            matchedFiles.add(file);
                                         }
                                     }
                                 }
+                            }
+                            
+                            if (matchedFiles.size() == 1) {
+                                File matchFile = matchedFiles.get(0);
                                 
-                                if (matchedFiles.size() == 1) {
-                                    File matchFile = matchedFiles.get(0);
-                                    
-                                    // CRITICAL CHANGE: Append '/' with no space for directories, or ' ' for files
-                                    String completedToken;
-                                    if (matchFile.isDirectory()) {
-                                        completedToken = dirPath + matchFile.getName() + "/";
-                                    } else {
-                                        completedToken = dirPath + matchFile.getName() + " ";
-                                    }
-                                    
-                                    String completion = completedToken.substring(token.length());
-                                    inputBuffer.append(completion);
-                                    System.out.print(completion);
-                                    System.out.flush();
+                                String completedToken;
+                                if (matchFile.isDirectory()) {
+                                    completedToken = dirPath + matchFile.getName() + "/";
                                 } else {
-                                    System.out.print("\u0007"); 
-                                    System.out.flush();
+                                    completedToken = dirPath + matchFile.getName() + " ";
                                 }
+                                
+                                String completion = completedToken.substring(token.length());
+                                inputBuffer.append(completion);
+                                System.out.print(completion);
+                                System.out.flush();
                             } else {
-                                System.out.print("\u0007");
+                                System.out.print("\u0007"); 
                                 System.out.flush();
                             }
                         } 
