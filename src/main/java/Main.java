@@ -1,6 +1,8 @@
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,92 +66,131 @@ public class Main {
                     String currentText = inputBuffer.toString();
                     
                     if (!currentText.isEmpty()) {
-                        // --- CASE 1: FILENAME & DIRECTORY COMPLETION (Input contains spaces) ---
+                        // --- CASE 1: INPUT CONTAINS SPACES (Argument / Filename / Programmable Completion) ---
                         if (currentText.contains(" ")) {
-                            int lastSpaceIndex = currentText.lastIndexOf(' ');
-                            String token = currentText.substring(lastSpaceIndex + 1);
-                            
-                            String dirPath = "";
-                            String prefix = token;
-                            File searchDir = currentDir;
+                            // Split input to find the primary command
+                            String[] parts = currentText.split(" ", 2);
+                            String baseCommand = parts[0];
 
-                            if (token.contains("/")) {
-                                int lastSlashIndex = token.lastIndexOf('/');
-                                dirPath = token.substring(0, lastSlashIndex + 1); 
-                                prefix = token.substring(lastSlashIndex + 1);     
-                                searchDir = new File(currentDir, dirPath);
-                            }
+                            // CRITICAL CHANGE: Check if a programmable completer script is registered for this command
+                            if (completionRegistry.containsKey(baseCommand)) {
+                                String scriptPath = completionRegistry.get(baseCommand);
+                                try {
+                                    ProcessBuilder scriptBuilder = new ProcessBuilder(scriptPath);
+                                    scriptBuilder.directory(currentDir);
+                                    Process scriptProcess = scriptBuilder.start();
 
-                            List<File> matchedFiles = new ArrayList<>();
-                            if (searchDir.exists() && searchDir.isDirectory()) {
-                                File[] files = searchDir.listFiles();
-                                if (files != null) {
-                                    for (File file : files) {
-                                        if (file.getName().startsWith(prefix)) {
-                                            matchedFiles.add(file);
+                                    // Read the script output lines
+                                    BufferedReader reader = new BufferedReader(new InputStreamReader(scriptProcess.getInputStream()));
+                                    String line = reader.readLine();
+                                    scriptProcess.waitFor();
+
+                                    if (line != null && !line.trim().isEmpty()) {
+                                        // Complete the input with the line output followed by a trailing space
+                                        String completedToken = line.trim() + " ";
+                                        int lastSpaceIndex = currentText.lastIndexOf(' ');
+                                        String currentToken = currentText.substring(lastSpaceIndex + 1);
+                                        
+                                        String completion = completedToken.substring(currentToken.length());
+                                        inputBuffer.append(completion);
+                                        System.out.print(completion);
+                                        System.out.flush();
+                                    } else {
+                                        System.out.print("\u0007");
+                                        System.out.flush();
+                                    }
+                                } catch (Exception e) {
+                                    System.out.print("\u0007");
+                                    System.out.flush();
+                                }
+                            } 
+                            // --- FALLBACK: Standard Filename/Directory Completion ---
+                            else {
+                                int lastSpaceIndex = currentText.lastIndexOf(' ');
+                                String token = currentText.substring(lastSpaceIndex + 1);
+                                
+                                String dirPath = "";
+                                String prefix = token;
+                                File searchDir = currentDir;
+
+                                if (token.contains("/")) {
+                                    int lastSlashIndex = token.lastIndexOf('/');
+                                    dirPath = token.substring(0, lastSlashIndex + 1); 
+                                    prefix = token.substring(lastSlashIndex + 1);     
+                                    searchDir = new File(currentDir, dirPath);
+                                }
+
+                                List<File> matchedFiles = new ArrayList<>();
+                                if (searchDir.exists() && searchDir.isDirectory()) {
+                                    File[] files = searchDir.listFiles();
+                                    if (files != null) {
+                                        for (File file : files) {
+                                            if (file.getName().startsWith(prefix)) {
+                                                matchedFiles.add(file);
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            
-                            if (matchedFiles.size() == 1) {
-                                File matchFile = matchedFiles.get(0);
-                                String completedToken;
-                                if (matchFile.isDirectory()) {
-                                    completedToken = dirPath + matchFile.getName() + "/";
-                                } else {
-                                    completedToken = dirPath + matchFile.getName() + " ";
-                                }
                                 
-                                String completion = completedToken.substring(token.length());
-                                inputBuffer.append(completion);
-                                System.out.print(completion);
-                                System.out.flush();
-                            } 
-                            else if (matchedFiles.size() > 1) {
-                                List<String> fileNames = new ArrayList<>();
-                                for (File file : matchedFiles) {
-                                    fileNames.add(file.getName());
-                                }
-                                
-                                String lcp = findLongestCommonPrefix(fileNames);
-                                
-                                if (lcp.length() > prefix.length()) {
-                                    String completedToken = dirPath + lcp;
+                                if (matchedFiles.size() == 1) {
+                                    File matchFile = matchedFiles.get(0);
+                                    String completedToken;
+                                    if (matchFile.isDirectory()) {
+                                        completedToken = dirPath + matchFile.getName() + "/";
+                                    } else {
+                                        completedToken = dirPath + matchFile.getName() + " ";
+                                    }
+                                    
                                     String completion = completedToken.substring(token.length());
                                     inputBuffer.append(completion);
                                     System.out.print(completion);
                                     System.out.flush();
-                                    currentKeyIsTab = false; 
-                                } else {
-                                    if (!lastKeyWasTab) {
-                                        System.out.print("\u0007");
-                                        System.out.flush();
-                                    } else {
-                                        List<String> formattedMatches = new ArrayList<>();
-                                        for (File file : matchedFiles) {
-                                            if (file.isDirectory()) {
-                                                formattedMatches.add(file.getName() + "/");
-                                            } else {
-                                                formattedMatches.add(file.getName());
-                                            }
-                                        }
-                                        Collections.sort(formattedMatches);
-
-                                        System.out.print("\r\n");
-                                        for (int i = 0; i < formattedMatches.size(); i++) {
-                                            System.out.print(formattedMatches.get(i));
-                                            if (i < formattedMatches.size() - 1) {
-                                                System.out.print("  ");
-                                            }
-                                        }
-                                        System.out.print("\r\n$ " + currentText);
-                                        System.out.flush();
+                                } 
+                                else if (matchedFiles.size() > 1) {
+                                    List<String> fileNames = new ArrayList<>();
+                                    for (File file : matchedFiles) {
+                                        fileNames.add(file.getName());
                                     }
+                                    
+                                    String lcp = findLongestCommonPrefix(fileNames);
+                                    
+                                    if (lcp.length() > prefix.length()) {
+                                        String completedToken = dirPath + lcp;
+                                        String completion = completedToken.substring(token.length());
+                                        inputBuffer.append(completion);
+                                        System.out.print(completion);
+                                        System.out.flush();
+                                        currentKeyIsTab = false; 
+                                    } else {
+                                        if (!lastKeyWasTab) {
+                                            System.out.print("\u0007");
+                                            System.out.flush();
+                                        } else {
+                                            List<String> formattedMatches = new ArrayList<>();
+                                            for (File file : matchedFiles) {
+                                                if (file.isDirectory()) {
+                                                    formattedMatches.add(file.getName() + "/");
+                                                } else {
+                                                    formattedMatches.add(file.getName());
+                                                }
+                                            }
+                                            Collections.sort(formattedMatches);
+
+                                            System.out.print("\r\n");
+                                            for (int i = 0; i < formattedMatches.size(); i++) {
+                                                System.out.print(formattedMatches.get(i));
+                                                if (i < formattedMatches.size() - 1) {
+                                                    System.out.print("  ");
+                                                }
+                                            }
+                                            System.out.print("\r\n$ " + currentText);
+                                            System.out.flush();
+                                        }
+                                    }
+                                } else {
+                                    System.out.print("\u0007"); 
+                                    System.out.flush();
                                 }
-                            } else {
-                                System.out.print("\u0007"); 
-                                System.out.flush();
                             }
                         } 
                         // --- CASE 2: COMMAND COMPLETION (Input has no spaces) ---
@@ -365,23 +406,20 @@ public class Main {
                     }
                 }
 
-                // 6. Handle "complete" (Registration & Querying)
+                // 6. Handle "complete"
                 else if (command.equals("complete")) {
                     if (argsList.size() > 2) {
                         String actionFlag = argsList.get(1);
 
-                        // Handle query specification flag (-p)
                         if (actionFlag.equals("-p")) {
                             String cmdTarget = argsList.get(2);
                             if (completionRegistry.containsKey(cmdTarget)) {
                                 String scriptPath = completionRegistry.get(cmdTarget);
-                                // Output standard normalized string mapping
                                 System.out.print("complete -C '" + scriptPath + "' " + cmdTarget + "\r\n");
                             } else {
                                 System.out.print("complete: " + cmdTarget + ": no completion specification\r\n");
                             }
                         }
-                        // Handle registration flag (-C)
                         else if (actionFlag.equals("-C") && argsList.size() > 3) {
                             String scriptPath = argsList.get(2);
                             String cmdTarget = argsList.get(3);
