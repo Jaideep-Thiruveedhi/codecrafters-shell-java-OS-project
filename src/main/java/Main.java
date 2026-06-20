@@ -113,7 +113,7 @@ public class Main {
         scanner.close();
     }
 
-    // Comprehensive argument parser handling unquoted, single-quoted, and double-quoted contexts
+    // Argument parser handling unquoted, single/double-quoted, and backslash escape sequences
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -125,29 +125,37 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'' && !inDoubleQuotes) {
-                // Toggle single quote state if we aren't wrapped in double quotes
+            // Handle backslash outside of quotes
+            if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
+                if (i + 1 < input.length()) {
+                    i++; // Skip the backslash character index
+                    currentArg.append(input.charAt(i)); // Add the escaped character literally
+                    hasChars = true;
+                }
+            } 
+            // Handle quotes
+            else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasChars = true; 
             } else if (c == '"' && !inSingleQuotes) {
-                // Toggle double quote state if we aren't wrapped in single quotes
                 inDoubleQuotes = !inDoubleQuotes;
                 hasChars = true;
-            } else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
-                // Space acts as a delimiter only when completely outside of any quotes
+            } 
+            // Handle space delimiter
+            else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
                 if (hasChars) {
                     result.add(currentArg.toString());
                     currentArg.setLength(0);
                     hasChars = false;
                 }
-            } else {
-                // Add regular characters literally to the current token segment
+            } 
+            // Handle standard character addition
+            else {
                 currentArg.append(c);
                 hasChars = true;
             }
         }
 
-        // Catch the remaining token left behind at the end of the loop
         if (hasChars) {
             result.add(currentArg.toString());
         }
