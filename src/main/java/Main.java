@@ -50,7 +50,7 @@ public class Main {
 
         while (true) {
             // Automatically reap completed background jobs before each prompt
-            reapJobs(originalOut);
+            reapJobs(originalOut, true);
             System.out.print("$ ");
             System.out.flush();
 
@@ -385,8 +385,8 @@ public class Main {
                     }
 
                 } else if (command.equals("jobs")) {
-                    // Reap completed jobs first, then print remaining
-                    reapJobs(originalOut);
+                    // Reap completed jobs silently (don't print them here)
+                    reapJobs(originalOut, false);
                     // Print all remaining (running) jobs
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
@@ -511,36 +511,43 @@ public class Main {
     }
 
     /**
-     * Checks all background jobs for completion. Prints a Done line for each
-     * completed job (without trailing &), then removes it from jobList.
+     * Checks all background jobs for completion. 
+     * If printDone is true, prints a Done line for each completed job, then removes it from jobList.
+     * If printDone is false, just removes done jobs silently.
      * Markers are based on the current snapshot of jobList before removal.
      */
-    private static void reapJobs(PrintStream out) {
+    private static void reapJobs(PrintStream out, boolean printDone) {
         // Mark completed jobs
         for (Job job : jobList) {
             if (!job.process.isAlive()) {
                 job.status = "Done";
             }
         }
-        // Collect done jobs and print them with correct markers
-        List<Job> doneJobs = new ArrayList<>();
-        for (int i = 0; i < jobList.size(); i++) {
-            Job job = jobList.get(i);
-            if (job.status.equals("Done")) {
-                char marker;
-                if (i == jobList.size() - 1) {
-                    marker = '+';
-                } else if (i == jobList.size() - 2) {
-                    marker = '-';
-                } else {
-                    marker = ' ';
+        
+        if (printDone) {
+            // Collect done jobs and print them with correct markers
+            List<Job> doneJobs = new ArrayList<>();
+            for (int i = 0; i < jobList.size(); i++) {
+                Job job = jobList.get(i);
+                if (job.status.equals("Done")) {
+                    char marker;
+                    if (i == jobList.size() - 1) {
+                        marker = '+';
+                    } else if (i == jobList.size() - 2) {
+                        marker = '-';
+                    } else {
+                        marker = ' ';
+                    }
+                    String statusField = String.format("%-24s", job.status);
+                    out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+                    out.flush();
+                    doneJobs.add(job);
                 }
-                String statusField = String.format("%-24s", job.status);
-                out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
-                out.flush();
-                doneJobs.add(job);
             }
+            jobList.removeAll(doneJobs);
+        } else {
+            // Just remove done jobs silently
+            jobList.removeIf(job -> job.status.equals("Done"));
         }
-        jobList.removeAll(doneJobs);
     }
 }
