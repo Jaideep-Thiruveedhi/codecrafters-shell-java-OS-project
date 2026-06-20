@@ -32,7 +32,7 @@ public class Main {
         InputStream in = System.in;
 
         while (true) {
-            System.out.print("\r$ ");
+            System.out.print("$ ");
             System.out.flush();
 
             StringBuilder inputBuffer = new StringBuilder();
@@ -49,7 +49,8 @@ public class Main {
 
                 // Handle Enter key
                 if (c == '\n' || c == '\r') {
-                    System.out.print("\r\n");
+                    System.out.print("\n");
+                    System.out.flush();
                     break;
                 }
                 // Handle Backspace
@@ -120,7 +121,7 @@ public class Main {
                                             String completion = lcp.substring(currentToken.length());
                                             inputBuffer.append(completion);
                                             System.out.print(completion);
-                                            System.out.flush();
+                                            System.flush();
                                             currentKeyIsTab = false; 
                                         } else {
                                             if (!lastKeyWasTab) {
@@ -128,14 +129,14 @@ public class Main {
                                                 System.out.flush();
                                             } else {
                                                 Collections.sort(scriptCandidates);
-                                                System.out.print("\r\n");
+                                                System.out.print("\n");
                                                 for (int i = 0; i < scriptCandidates.size(); i++) {
                                                     System.out.print(scriptCandidates.get(i));
                                                     if (i < scriptCandidates.size() - 1) {
                                                         System.out.print("  ");
                                                     }
                                                 }
-                                                System.out.print("\r\n$ " + currentText);
+                                                System.out.print("\n$ " + currentText);
                                                 System.out.flush();
                                             }
                                         }
@@ -219,14 +220,14 @@ public class Main {
                                             }
                                             Collections.sort(formattedMatches);
 
-                                            System.out.print("\r\n");
+                                            System.out.print("\n");
                                             for (int i = 0; i < formattedMatches.size(); i++) {
                                                 System.out.print(formattedMatches.get(i));
                                                 if (i < formattedMatches.size() - 1) {
                                                     System.out.print("  ");
                                                 }
                                             }
-                                            System.out.print("\r\n$ " + currentText);
+                                            System.out.print("\n$ " + currentText);
                                             System.out.flush();
                                         }
                                     }
@@ -288,14 +289,14 @@ public class Main {
                                         System.out.print("\u0007");
                                         System.out.flush();
                                     } else {
-                                        System.out.print("\r\n");
+                                        System.out.print("\n");
                                         for (int i = 0; i < candidates.size(); i++) {
                                             System.out.print(candidates.get(i));
                                             if (i < candidates.size() - 1) {
                                                 System.out.print("  "); 
                                             }
                                         }
-                                        System.out.print("\r\n$ " + currentText);
+                                        System.out.print("\n$ " + currentText);
                                         System.out.flush();
                                     }
                                 }
@@ -308,6 +309,12 @@ public class Main {
                         System.out.print("\u0007"); 
                         System.out.flush();
                     }
+                }
+                // Handle normal characters
+                else {
+                    inputBuffer.append(c);
+                    System.out.print(c);
+                    System.out.flush();
                 }
 
                 lastKeyWasTab = currentKeyIsTab;
@@ -358,11 +365,11 @@ public class Main {
                 continue;
             }
 
-            // --- CRITICAL BACKGROUND JOB CHECK ---
+            // --- BACKGROUND JOB CHECK ---
             boolean isBackgroundJob = false;
             if (argsList.get(argsList.size() - 1).equals("&")) {
                 isBackgroundJob = true;
-                argsList.remove(argsList.size() - 1); // Remove from executable context arguments
+                argsList.remove(argsList.size() - 1);
             }
 
             if (argsList.isEmpty()) {
@@ -403,12 +410,12 @@ public class Main {
                             sb.append(" ");
                         }
                     }
-                    System.out.print(sb.toString() + "\r\n");
+                    System.out.print(sb.toString() + "\n");
                 } 
 
                 // 3. Handle "pwd"
                 else if (command.equals("pwd")) {
-                    System.out.print(currentDir.getAbsolutePath() + "\r\n");
+                    System.out.print(currentDir.getAbsolutePath() + "\n");
                 }
 
                 // 4. Handle "cd"
@@ -431,10 +438,10 @@ public class Main {
                         if (targetDir.exists() && targetDir.isDirectory()) {
                             currentDir = targetDir;
                         } else {
-                            System.out.print("cd: " + targetPath + ": No such file or directory\r\n");
+                            System.out.print("cd: " + targetPath + ": No such file or directory\n");
                         }
                     } catch (Exception e) {
-                        System.out.print("cd: " + targetPath + ": No such file or directory\r\n");
+                        System.out.print("cd: " + targetPath + ": No such file or directory\n");
                     }
                 }
 
@@ -443,13 +450,13 @@ public class Main {
                     if (argsList.size() > 1) {
                         String arg = argsList.get(1);
                         if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete") || arg.equals("jobs")) {
-                            System.out.print(arg + " is a shell builtin\r\n");
+                            System.out.print(arg + " is a shell builtin\n");
                         } else {
                             String fullPath = getPath(arg);
                             if (fullPath != null) {
-                                System.out.print(arg + " is " + fullPath + "\r\n");
+                                System.out.print(arg + " is " + fullPath + "\n");
                             } else {
-                                System.out.print(arg + ": not found\r\n");
+                                System.out.print(arg + ": not found\n");
                             }
                         }
                     }
@@ -464,9 +471,9 @@ public class Main {
                             String cmdTarget = argsList.get(2);
                             if (completionRegistry.containsKey(cmdTarget)) {
                                 String scriptPath = completionRegistry.get(cmdTarget);
-                                System.out.print("complete -C '" + scriptPath + "' " + cmdTarget + "\r\n");
+                                System.out.print("complete -C '" + scriptPath + "' " + cmdTarget + "\n");
                             } else {
-                                System.out.print("complete: " + cmdTarget + ": no completion specification\r\n");
+                                System.out.print("complete: " + cmdTarget + ": no completion specification\n");
                             }
                         }
                         else if (actionFlag.equals("-C") && argsList.size() > 3) {
@@ -518,18 +525,17 @@ public class Main {
 
                             Process process = pb.start();
                             
-                            // CRITICAL CHANGE: Route processing based on background job presence
                             if (isBackgroundJob) {
-                                System.out.print("[1] " + process.pid() + "\r\n");
+                                System.out.print("[1] " + process.pid() + "\n");
                                 System.out.flush();
                             } else {
                                 process.waitFor();
                             }
                         } catch (Exception e) {
-                            System.out.print(command + ": command not found\r\n");
+                            System.out.print(command + ": command not found\n");
                         }
                     } else {
-                        System.out.print(command + ": command not found\r\n");
+                        System.out.print(command + ": command not found\n");
                     }
                 }
             } finally {
