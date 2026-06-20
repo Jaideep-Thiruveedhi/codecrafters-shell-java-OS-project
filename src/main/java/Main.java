@@ -10,8 +10,9 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
         File currentDir = new File(System.getProperty("user.dir"));
 
-        // Store the original standard output stream so we can restore it
+        // Save original streams to restore them after each command cycle
         PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
 
         while (true) {
             System.out.print("$ ");
@@ -27,15 +28,24 @@ public class Main {
             }
 
             // --- REDIRECTION PARSING ---
-            String redirectFile = null;
+            String redirectOutFile = null;
+            String redirectErrFile = null;
             List<String> argsList = new ArrayList<>();
 
             for (int i = 0; i < rawArgsList.size(); i++) {
                 String arg = rawArgsList.get(i);
+                
+                // Handle stdout redirection (> or 1>)
                 if ((arg.equals(">") || arg.equals("1>")) && i + 1 < rawArgsList.size()) {
-                    redirectFile = rawArgsList.get(i + 1);
-                    i++; // Skip the filename since we processed it
-                } else {
+                    redirectOutFile = rawArgsList.get(i + 1);
+                    i++; 
+                } 
+                // Handle stderr redirection (2>)
+                else if (arg.equals("2>") && i + 1 < rawArgsList.size()) {
+                    redirectErrFile = rawArgsList.get(i + 1);
+                    i++;
+                } 
+                else {
                     argsList.add(arg);
                 }
             }
@@ -46,24 +56,25 @@ public class Main {
 
             String command = argsList.get(0);
 
-            // Set up file redirection if a redirect operator was encountered
+            // Set up streams dynamically based on parsed flags
             PrintStream fileOutStream = null;
-            if (redirectFile != null) {
-                try {
-                    File outFile = new File(redirectFile);
-                    // Ensure parent directories exist if a nested path is given
-                    if (outFile.getParentFile() != null) {
-                        outFile.getParentFile().mkdirs();
-                    }
-                    fileOutStream = new PrintStream(new FileOutputStream(outFile, false)); // false = overwrite mode
-                    System.setOut(fileOutStream);
-                } catch (Exception e) {
-                    System.err.println("Shell error setting up redirection: " + e.getMessage());
-                    continue;
-                }
-            }
+            PrintStream fileErrStream = null;
 
             try {
+                if (redirectOutFile != null) {
+                    File outFile = new File(redirectOutFile);
+                    if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
+                    fileOutStream = new PrintStream(new FileOutputStream(outFile, false));
+                    System.setOut(fileOutStream);
+                }
+
+                if (redirectErrFile != null) {
+                    File errFile = new File(redirectErrFile);
+                    if (errFile.getParentFile() != null) errFile.getParentFile().mkdirs();
+                    fileErrStream = new PrintStream(new FileOutputStream(errFile, false));
+                    System.setErr(fileErrStream);
+                }
+
                 // 1. Handle "exit"
                 if (command.equals("exit")) {
                     break;
@@ -93,9 +104,7 @@ public class Main {
 
                     if (targetPath.equals("~")) {
                         String homeEnv = System.getenv("HOME");
-                        if (homeEnv == null) {
-                            homeEnv = System.getenv("USERPROFILE");
-                        }
+                        if (homeEnv == null) homeEnv = System.getenv("USERPROFILE");
                         targetDir = new File(homeEnv);
                     } else if (targetPath.startsWith("/")) {
                         targetDir = new File(targetPath);
@@ -132,7 +141,7 @@ public class Main {
                     }
                 }
 
-                // 6. Handle external program execution (like cat, ls, etc.)
+                // 6. Handle external program execution
                 else {
                     String executablePath = getPath(command);
                     if (executablePath != null) {
@@ -140,15 +149,23 @@ public class Main {
                             ProcessBuilder pb = new ProcessBuilder(argsList);
                             pb.directory(currentDir);
                             
-                            if (redirectFile != null) {
-                                // For external commands, let ProcessBuilder handle stdout routing straight to the file
-                                pb.redirectOutput(new File(redirectFile));
-                                // Redirect error to inherit from shell process so stderr stays on the terminal window
-                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            // Route standard output based on presence of stdout redirection
+                            if (redirectOutFile != null) {
+                                pb.redirectOutput(new File(redirectOutFile));
                             } else {
-                                pb.inheritIO();
+                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            }
+
+                            // Route standard error based on presence of stderr redirection
+                            if (redirectErrFile != null) {
+                                pb.redirectError(new File(redirectErrFile));
+                            } else {
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                             }
                             
+                            // Inherit input stream natively
+                            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+
                             Process process = pb.start();
                             process.waitFor();
                         } catch (Exception e) {
@@ -159,11 +176,16 @@ public class Main {
                     }
                 }
             } finally {
-                // Always clean up streams and restore original stdout at the end of every command cycle
+                // Restore original system streams and clean up files
                 if (fileOutStream != null) {
                     fileOutStream.flush();
                     fileOutStream.close();
                     System.setOut(originalOut);
+                }
+                if (fileErrStream != null) {
+                    fileErrStream.flush();
+                    fileErrStream.close();
+                    System.setErr(originalErr);
                 }
             }
         }
