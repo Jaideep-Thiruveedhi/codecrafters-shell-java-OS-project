@@ -49,6 +49,8 @@ public class Main {
         InputStream in = System.in;
 
         while (true) {
+            // Automatically reap completed background jobs before each prompt
+            reapJobs(originalOut);
             System.out.print("$ ");
             System.out.flush();
 
@@ -383,38 +385,23 @@ public class Main {
                     }
 
                 } else if (command.equals("jobs")) {
-                    // Update statuses
-                    for (Job job : jobList) {
-                        if (!job.process.isAlive()) {
-                            job.status = "Done";
-                        }
-                    }
-                    // Print all tracked jobs with correct markers
-                    List<Job> doneJobs = new ArrayList<>();
+                    // Reap completed jobs first, then print remaining
+                    reapJobs(originalOut);
+                    // Print all remaining (running) jobs
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
                         char marker;
                         if (i == jobList.size() - 1) {
-                            marker = '+'; // most recent job
+                            marker = '+';
                         } else if (i == jobList.size() - 2) {
-                            marker = '-'; // second most recent job
+                            marker = '-';
                         } else {
-                            marker = ' '; // all other jobs
+                            marker = ' ';
                         }
-                        // Status padded to 24 chars total
                         String statusField = String.format("%-24s", job.status);
-                        if (job.status.equals("Done")) {
-                            // Done jobs: no trailing &
-                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
-                            doneJobs.add(job);
-                        } else {
-                            // Running jobs: with trailing &
-                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
-                        }
+                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
                     }
                     originalOut.flush();
-                    // Remove completed jobs so they don't appear in future calls
-                    jobList.removeAll(doneJobs);
 
                 } else {
                     String executablePath = getPath(command);
@@ -521,5 +508,39 @@ public class Main {
             if (file.exists() && file.canExecute()) return file.getAbsolutePath();
         }
         return null;
+    }
+
+    /**
+     * Checks all background jobs for completion. Prints a Done line for each
+     * completed job (without trailing &), then removes it from jobList.
+     * Markers are based on the current snapshot of jobList before removal.
+     */
+    private static void reapJobs(PrintStream out) {
+        // Mark completed jobs
+        for (Job job : jobList) {
+            if (!job.process.isAlive()) {
+                job.status = "Done";
+            }
+        }
+        // Collect done jobs and print them with correct markers
+        List<Job> doneJobs = new ArrayList<>();
+        for (int i = 0; i < jobList.size(); i++) {
+            Job job = jobList.get(i);
+            if (job.status.equals("Done")) {
+                char marker;
+                if (i == jobList.size() - 1) {
+                    marker = '+';
+                } else if (i == jobList.size() - 2) {
+                    marker = '-';
+                } else {
+                    marker = ' ';
+                }
+                String statusField = String.format("%-24s", job.status);
+                out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+                out.flush();
+                doneJobs.add(job);
+            }
+        }
+        jobList.removeAll(doneJobs);
     }
 }
