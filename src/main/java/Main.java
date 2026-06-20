@@ -360,9 +360,12 @@ public class Main {
                     }
                 }
 
-                // 6. Handle "complete" (Stub implementation for this stage)
+                // 6. Handle "complete"
                 else if (command.equals("complete")) {
-                    // Actual execution handling will be added in subsequent stages.
+                    if (argsList.size() > 2 && argsList.get(1).equals("-p")) {
+                        String cmdTarget = argsList.get(2);
+                        System.out.print("complete: " + cmdTarget + ": no completion specification\r\n");
+                    }
                 }
 
                 // 7. Handle external program execution
