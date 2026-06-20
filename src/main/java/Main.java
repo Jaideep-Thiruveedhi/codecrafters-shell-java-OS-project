@@ -395,11 +395,35 @@ public class Main {
                         }
                     }
                     
-                    // Collect and remove ALL done jobs
+                    // Sort jobs by job number for consistent output
+                    List<Job> sortedJobs = new ArrayList<>(jobList);
+                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
+                    
+                    // Print all jobs (running and done) in order
+                    for (Job job : sortedJobs) {
+                        char marker;
+                        if (job.jobNumber == currentJobNumber) {
+                            marker = '+';
+                        } else if (job.jobNumber == previousJobNumber) {
+                            marker = '-';
+                        } else {
+                            marker = ' ';
+                        }
+                        String statusField = String.format("%-24s", job.status);
+                        String jobLine = "[" + job.jobNumber + "]" + marker + "  " + statusField;
+                        if (job.status.equals("Running")) {
+                            jobLine += job.command + " &";
+                        } else {
+                            jobLine += job.command;
+                        }
+                        originalOut.print(jobLine + "\n");
+                        shownDoneJobs.add(job.jobNumber);
+                    }
+                    
+                    // Remove done jobs from the list
                     List<Job> jobsToRemove = new ArrayList<>();
                     for (Job job : jobList) {
                         if (job.status.equals("Done")) {
-                            shownDoneJobs.add(job.jobNumber);
                             jobsToRemove.add(job);
                         }
                     }
@@ -411,24 +435,6 @@ public class Main {
                         previousJobNumber = -1;
                     } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
                         previousJobNumber = -1;
-                    }
-                    
-                    // Sort jobs by job number for consistent output
-                    List<Job> sortedJobs = new ArrayList<>(jobList);
-                    sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
-                    
-                    // Print only running jobs
-                    for (Job job : sortedJobs) {
-                        char marker;
-                        if (job.jobNumber == currentJobNumber) {
-                            marker = '+';
-                        } else if (job.jobNumber == previousJobNumber) {
-                            marker = '-';
-                        } else {
-                            marker = ' ';
-                        }
-                        String statusField = String.format("%-24s", job.status);
-                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
                     }
                     
                     originalOut.flush();
