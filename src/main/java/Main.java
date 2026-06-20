@@ -3,7 +3,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -12,18 +14,17 @@ public class Main {
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
 
-        // Put the terminal into raw mode so we can capture tab character hits instantly
+        // Put the terminal into raw mode
         try {
             ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c", "stty -echo -icanon min 1 < /dev/tty");
             pb.start().waitFor();
         } catch (Exception e) {
-            // Fallback for environments lacking dev/tty cleanly
+            // Fallback for environment constraints
         }
 
         InputStream in = System.in;
 
         while (true) {
-            // Use \r to return to the beginning of the line properly in raw mode
             System.out.print("\r$ ");
             System.out.flush();
 
@@ -37,38 +38,66 @@ public class Main {
 
                 char c = (char) readByte;
 
-                // Handle Enter key (\n or \r)
+                // Handle Enter key
                 if (c == '\n' || c == '\r') {
                     System.out.print("\r\n");
                     break;
                 }
-                // Handle Backspace (\b or 127 ASCII)
+                // Handle Backspace
                 else if (c == '\b' || readByte == 127) {
                     if (inputBuffer.length() > 0) {
                         inputBuffer.deleteCharAt(inputBuffer.length() - 1);
-                        // Erase character from the terminal screen
                         System.out.print("\b \b");
                         System.out.flush();
                     }
                 }
-                // Handle Tab key (\t)
+                // Handle Tab key
                 else if (c == '\t') {
                     String currentText = inputBuffer.toString();
                     
-                    // Autocomplete checks
-                    if ("echo".startsWith(currentText) && !currentText.isEmpty()) {
-                        String completion = "echo ".substring(currentText.length());
-                        inputBuffer.append(completion);
-                        System.out.print(completion);
-                        System.out.flush();
-                    } else if ("exit".startsWith(currentText) && !currentText.isEmpty()) {
-                        String completion = "exit ".substring(currentText.length());
-                        inputBuffer.append(completion);
-                        System.out.print(completion);
-                        System.out.flush();
+                    if (!currentText.contains(" ") && !currentText.isEmpty()) {
+                        // Use a Set to avoid duplicates if an executable appears in multiple PATH folders
+                        Set<String> candidates = new HashSet<>();
+                        
+                        // Check builtins
+                        if ("echo".startsWith(currentText)) candidates.add("echo");
+                        if ("exit".startsWith(currentText)) candidates.add("exit");
+                        if ("pwd".startsWith(currentText)) candidates.add("pwd");
+                        if ("cd".startsWith(currentText)) candidates.add("cd");
+                        if ("type".startsWith(currentText)) candidates.add("type");
+
+                        // Scan PATH directories for matching executables
+                        String pathEnv = System.getenv("PATH");
+                        if (pathEnv != null) {
+                            String[] directories = pathEnv.split(File.pathSeparator);
+                            for (String dir : directories) {
+                                File folder = new File(dir);
+                                if (folder.exists() && folder.isDirectory()) {
+                                    File[] files = folder.listFiles();
+                                    if (files != null) {
+                                        for (File file : files) {
+                                            if (file.getName().startsWith(currentText) && file.canExecute()) {
+                                                candidates.add(file.getName());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // If exactly one match is found, autocomplete it with a trailing space
+                        if (candidates.size() == 1) {
+                            String match = candidates.iterator().next();
+                            String completion = (match + " ").substring(currentText.length());
+                            inputBuffer.append(completion);
+                            System.out.print(completion);
+                            System.out.flush();
+                        } else {
+                            System.out.print("\u0007"); // Ring bell if multiple or no matches
+                            System.out.flush();
+                        }
                     } else {
-                        // Ring the terminal bell if no match found
-                        System.out.print("\u0007");
+                        System.out.print("\u0007"); 
                         System.out.flush();
                     }
                 }
@@ -264,7 +293,7 @@ public class Main {
             }
         }
         
-        // Reset terminal properties back to normal before exiting
+        // Reset terminal mode before exiting
         try {
             new ProcessBuilder("/bin/sh", "-c", "stty sane < /dev/tty").start().waitFor();
         } catch (Exception e) {}
