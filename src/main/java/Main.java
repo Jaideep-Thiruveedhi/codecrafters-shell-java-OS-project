@@ -121,7 +121,7 @@ public class Main {
                                             String completion = lcp.substring(currentToken.length());
                                             inputBuffer.append(completion);
                                             System.out.print(completion);
-                                            System.flush();
+                                            System.out.flush();
                                             currentKeyIsTab = false; 
                                         } else {
                                             if (!lastKeyWasTab) {
@@ -526,8 +526,9 @@ public class Main {
                             Process process = pb.start();
                             
                             if (isBackgroundJob) {
-                                System.out.print("[1] " + process.pid() + "\n");
-                                System.out.flush();
+                                // Use originalOut to ensure output goes to terminal, not any redirected stream
+                                originalOut.print("[1] " + process.pid() + "\n");
+                                originalOut.flush();
                             } else {
                                 process.waitFor();
                             }
