@@ -78,12 +78,16 @@ public class Main {
                                     int lastSpaceIndex = currentText.lastIndexOf(' ');
                                     String currentToken = currentText.substring(lastSpaceIndex + 1);
                                     
+                                    // FIXED: Robustly isolate the word immediately preceding the token being completed
                                     String textBeforeCurrentToken = currentText.substring(0, lastSpaceIndex).trim();
                                     String prevToken = "";
-                                    if (textBeforeCurrentToken.contains(" ")) {
-                                        prevToken = textBeforeCurrentToken.substring(textBeforeCurrentToken.lastIndexOf(' ') + 1);
-                                    } else if (!textBeforeCurrentToken.equals(baseCommand)) {
-                                        prevToken = textBeforeCurrentToken;
+                                    if (!textBeforeCurrentToken.isEmpty()) {
+                                        int spaceIdx = textBeforeCurrentToken.lastIndexOf(' ');
+                                        if (spaceIdx != -1) {
+                                            prevToken = textBeforeCurrentToken.substring(spaceIdx + 1);
+                                        } else {
+                                            prevToken = textBeforeCurrentToken;
+                                        }
                                     }
 
                                     ProcessBuilder scriptBuilder = new ProcessBuilder(scriptPath, baseCommand, currentToken, prevToken);
@@ -95,7 +99,7 @@ public class Main {
 
                                     Process scriptProcess = scriptBuilder.start();
 
-                                    // CRITICAL CHANGE: Read all lines emitted by the script to capture multiple candidate entries
+                                    // Read all lines emitted by the script to capture multiple candidate entries
                                     BufferedReader reader = new BufferedReader(new InputStreamReader(scriptProcess.getInputStream()));
                                     List<String> scriptCandidates = new ArrayList<>();
                                     String outputLine;
