@@ -1,3 +1,4 @@
+import java.io.File;
 import java.util.Scanner;
 
 public class Main {
@@ -26,11 +27,17 @@ public class Main {
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
                 
-                // Check if the argument is a known shell builtin
+                // Check if it's a builtin
                 if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
-                    System.out.println(arg + ": not found");
+                    // Search for the executable in the PATH directories
+                    String fullPath = getPath(arg);
+                    if (fullPath != null) {
+                        System.out.println(arg + " is " + fullPath);
+                    } else {
+                        System.out.println(arg + ": not found");
+                    }
                 }
             }
 
@@ -41,5 +48,24 @@ public class Main {
         }
         
         scanner.close();
+    }
+
+    // Helper method to look up a command in the environment's PATH
+    private static String getPath(String command) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) {
+            return null;
+        }
+
+        // Use File.pathSeparator to safely split paths on both Linux (:) and Windows (;)
+        String[] directories = pathEnv.split(File.pathSeparator);
+        for (String directory : directories) {
+            File file = new File(directory, command);
+            // Check if the file exists and is executable
+            if (file.exists() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+        return null;
     }
 }
