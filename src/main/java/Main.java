@@ -29,17 +29,26 @@ public class Main {
 
             // --- REDIRECTION PARSING ---
             String redirectOutFile = null;
+            boolean appendOut = false; // Tracks whether to overwrite or append stdout
             String redirectErrFile = null;
+            
             List<String> argsList = new ArrayList<>();
 
             for (int i = 0; i < rawArgsList.size(); i++) {
                 String arg = rawArgsList.get(i);
                 
-                // Handle stdout redirection (> or 1>)
+                // Handle stdout overwrite (> or 1>)
                 if ((arg.equals(">") || arg.equals("1>")) && i + 1 < rawArgsList.size()) {
                     redirectOutFile = rawArgsList.get(i + 1);
+                    appendOut = false;
                     i++; 
                 } 
+                // Handle stdout append (>> or 1>>)
+                else if ((arg.equals(">>") || arg.equals("1>>")) && i + 1 < rawArgsList.size()) {
+                    redirectOutFile = rawArgsList.get(i + 1);
+                    appendOut = true;
+                    i++;
+                }
                 // Handle stderr redirection (2>)
                 else if (arg.equals("2>") && i + 1 < rawArgsList.size()) {
                     redirectErrFile = rawArgsList.get(i + 1);
@@ -64,7 +73,8 @@ public class Main {
                 if (redirectOutFile != null) {
                     File outFile = new File(redirectOutFile);
                     if (outFile.getParentFile() != null) outFile.getParentFile().mkdirs();
-                    fileOutStream = new PrintStream(new FileOutputStream(outFile, false));
+                    // Pass appendOut flag (true for append, false for overwrite)
+                    fileOutStream = new PrintStream(new FileOutputStream(outFile, appendOut));
                     System.setOut(fileOutStream);
                 }
 
@@ -151,7 +161,11 @@ public class Main {
                             
                             // Route standard output based on presence of stdout redirection
                             if (redirectOutFile != null) {
-                                pb.redirectOutput(new File(redirectOutFile));
+                                // Set ProcessBuilder to append mode if required
+                                pb.redirectOutput(ProcessBuilder.Redirect.to(new File(redirectOutFile)));
+                                if (!appendOut) {
+                                    pb.redirectOutput(new File(redirectOutFile)); // Overwrite mode
+                                }
                             } else {
                                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                             }
@@ -163,7 +177,6 @@ public class Main {
                                 pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                             }
                             
-                            // Inherit input stream natively
                             pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
                             Process process = pb.start();
