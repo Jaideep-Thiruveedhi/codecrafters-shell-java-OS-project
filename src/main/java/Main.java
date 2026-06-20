@@ -1,4 +1,6 @@
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -27,11 +29,9 @@ public class Main {
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
                 
-                // Check if it's a builtin
                 if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
-                    // Search for the executable in the PATH directories
                     String fullPath = getPath(arg);
                     if (fullPath != null) {
                         System.out.println(arg + " is " + fullPath);
@@ -41,27 +41,49 @@ public class Main {
                 }
             }
 
-            // 4. Handle invalid commands
+            // 4. Handle external program execution
             else {
-                System.out.println(input + ": command not found");
+                // Split the input into the executable name and its arguments
+                String[] parts = input.split(" ");
+                String command = parts[0];
+                
+                String executablePath = getPath(command);
+                
+                if (executablePath != null) {
+                    // Reconstruct the full list of arguments for the process
+                    List<String> commandList = new ArrayList<>();
+                    commandList.add(command); // Use the command name directly rather than absolute path to avoid signature mismatch
+                    for (int i = 1; i < parts.length; i++) {
+                        commandList.add(parts[i]);
+                    }
+                    
+                    try {
+                        // Start the process and inherit I/O so its output prints directly to your terminal
+                        ProcessBuilder pb = new ProcessBuilder(commandList);
+                        pb.inheritIO();
+                        Process process = pb.start();
+                        process.waitFor();
+                    } catch (Exception e) {
+                        System.out.println(command + ": command not found");
+                    }
+                } else {
+                    System.out.println(input + ": command not found");
+                }
             }
         }
         
         scanner.close();
     }
 
-    // Helper method to look up a command in the environment's PATH
     private static String getPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) {
             return null;
         }
 
-        // Use File.pathSeparator to safely split paths on both Linux (:) and Windows (;)
         String[] directories = pathEnv.split(File.pathSeparator);
         for (String directory : directories) {
             File file = new File(directory, command);
-            // Check if the file exists and is executable
             if (file.exists() && file.canExecute()) {
                 return file.getAbsolutePath();
             }
