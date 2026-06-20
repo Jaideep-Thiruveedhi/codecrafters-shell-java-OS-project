@@ -429,11 +429,23 @@ public class Main {
                     jobList.removeAll(jobsToRemove);
                     
                     // Update current/previous if needed
-                    if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == currentJobNumber)) {
+                    boolean removedCurrent = jobsToRemove.stream().anyMatch(j -> j.jobNumber == currentJobNumber);
+                    boolean removedPrevious = jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber);
+                    
+                    if (removedCurrent) {
                         currentJobNumber = previousJobNumber;
                         previousJobNumber = -1;
-                    } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
-                        previousJobNumber = -1;
+                    }
+                    
+                    if (removedPrevious && !removedCurrent) {
+                        // Previous job was removed, find new previous (most recent job not equal to current)
+                        int newPrevious = -1;
+                        for (Job job : jobList) {
+                            if (job.jobNumber != currentJobNumber && job.jobNumber > newPrevious) {
+                                newPrevious = job.jobNumber;
+                            }
+                        }
+                        previousJobNumber = newPrevious;
                     }
                     
                     originalOut.flush();
@@ -589,11 +601,23 @@ public class Main {
         
         // After removing done jobs, update current/previous if needed
         // If current job was removed, current becomes previous, previous becomes -1
-        if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == currentJobNumber)) {
+        boolean removedCurrent = jobsToRemove.stream().anyMatch(j -> j.jobNumber == currentJobNumber);
+        boolean removedPrevious = jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber);
+        
+        if (removedCurrent) {
             currentJobNumber = previousJobNumber;
             previousJobNumber = -1;
-        } else if (jobsToRemove.stream().anyMatch(j -> j.jobNumber == previousJobNumber)) {
-            previousJobNumber = -1;
+        }
+        
+        if (removedPrevious && !removedCurrent) {
+            // Previous job was removed, find new previous (most recent job not equal to current)
+            int newPrevious = -1;
+            for (Job job : jobList) {
+                if (job.jobNumber != currentJobNumber && job.jobNumber > newPrevious) {
+                    newPrevious = job.jobNumber;
+                }
+            }
+            previousJobNumber = newPrevious;
         }
     }
 }
