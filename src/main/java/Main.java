@@ -62,23 +62,39 @@ public class Main {
                         // --- CASE 1: FILENAME COMPLETION (Input contains spaces) ---
                         if (currentText.contains(" ")) {
                             int lastSpaceIndex = currentText.lastIndexOf(' ');
-                            String prefix = currentText.substring(lastSpaceIndex + 1);
+                            String token = currentText.substring(lastSpaceIndex + 1);
                             
-                            if (!prefix.isEmpty()) {
-                                File[] files = currentDir.listFiles();
+                            if (!token.isEmpty()) {
+                                String dirPath = "";
+                                String prefix = token;
+                                File searchDir = currentDir;
+
+                                // If the token contains a slash, split it into directory and prefix
+                                if (token.contains("/")) {
+                                    int lastSlashIndex = token.lastIndexOf('/');
+                                    dirPath = token.substring(0, lastSlashIndex + 1); // e.g., "path/to/"
+                                    prefix = token.substring(lastSlashIndex + 1);     // e.g., "f"
+                                    searchDir = new File(currentDir, dirPath);
+                                }
+
                                 List<String> fileMatches = new ArrayList<>();
-                                
-                                if (files != null) {
-                                    for (File file : files) {
-                                        if (file.getName().startsWith(prefix)) {
-                                            fileMatches.add(file.getName());
+                                if (searchDir.exists() && searchDir.isDirectory()) {
+                                    File[] files = searchDir.listFiles();
+                                    if (files != null) {
+                                        for (File file : files) {
+                                            if (file.getName().startsWith(prefix)) {
+                                                fileMatches.add(file.getName());
+                                            }
                                         }
                                     }
                                 }
                                 
                                 if (fileMatches.size() == 1) {
                                     String match = fileMatches.get(0);
-                                    String completion = (match + " ").substring(prefix.length());
+                                    // Reconstruct the full string from the split directory + full matched filename
+                                    String completedToken = dirPath + match + " ";
+                                    String completion = completedToken.substring(token.length());
+                                    
                                     inputBuffer.append(completion);
                                     System.out.print(completion);
                                     System.out.flush();
