@@ -59,7 +59,7 @@ public class Main {
                     String currentText = inputBuffer.toString();
                     
                     if (!currentText.isEmpty()) {
-                        // --- CASE 1: FILENAME COMPLETION (Input contains spaces) ---
+                        // --- CASE 1: FILENAME & DIRECTORY COMPLETION (Input contains spaces) ---
                         if (currentText.contains(" ")) {
                             int lastSpaceIndex = currentText.lastIndexOf(' ');
                             String token = currentText.substring(lastSpaceIndex + 1);
@@ -69,37 +69,42 @@ public class Main {
                                 String prefix = token;
                                 File searchDir = currentDir;
 
-                                // If the token contains a slash, split it into directory and prefix
                                 if (token.contains("/")) {
                                     int lastSlashIndex = token.lastIndexOf('/');
-                                    dirPath = token.substring(0, lastSlashIndex + 1); // e.g., "path/to/"
-                                    prefix = token.substring(lastSlashIndex + 1);     // e.g., "f"
+                                    dirPath = token.substring(0, lastSlashIndex + 1); 
+                                    prefix = token.substring(lastSlashIndex + 1);     
                                     searchDir = new File(currentDir, dirPath);
                                 }
 
-                                List<String> fileMatches = new ArrayList<>();
+                                List<File> matchedFiles = new ArrayList<>();
                                 if (searchDir.exists() && searchDir.isDirectory()) {
                                     File[] files = searchDir.listFiles();
                                     if (files != null) {
                                         for (File file : files) {
                                             if (file.getName().startsWith(prefix)) {
-                                                fileMatches.add(file.getName());
+                                                matchedFiles.add(file);
                                             }
                                         }
                                     }
                                 }
                                 
-                                if (fileMatches.size() == 1) {
-                                    String match = fileMatches.get(0);
-                                    // Reconstruct the full string from the split directory + full matched filename
-                                    String completedToken = dirPath + match + " ";
-                                    String completion = completedToken.substring(token.length());
+                                if (matchedFiles.size() == 1) {
+                                    File matchFile = matchedFiles.get(0);
                                     
+                                    // CRITICAL CHANGE: Append '/' with no space for directories, or ' ' for files
+                                    String completedToken;
+                                    if (matchFile.isDirectory()) {
+                                        completedToken = dirPath + matchFile.getName() + "/";
+                                    } else {
+                                        completedToken = dirPath + matchFile.getName() + " ";
+                                    }
+                                    
+                                    String completion = completedToken.substring(token.length());
                                     inputBuffer.append(completion);
                                     System.out.print(completion);
                                     System.out.flush();
                                 } else {
-                                    System.out.print("\u0007"); // Multiple or no matches
+                                    System.out.print("\u0007"); 
                                     System.out.flush();
                                 }
                             } else {
