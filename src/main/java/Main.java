@@ -4,8 +4,10 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class Main {
@@ -14,6 +16,9 @@ public class Main {
 
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
+
+        // Registry to hold programmable completion mappings (Command -> Script Path)
+        Map<String, String> completionRegistry = new HashMap<>();
 
         // Put the terminal into raw mode
         try {
@@ -360,11 +365,28 @@ public class Main {
                     }
                 }
 
-                // 6. Handle "complete"
+                // 6. Handle "complete" (Registration & Querying)
                 else if (command.equals("complete")) {
-                    if (argsList.size() > 2 && argsList.get(1).equals("-p")) {
-                        String cmdTarget = argsList.get(2);
-                        System.out.print("complete: " + cmdTarget + ": no completion specification\r\n");
+                    if (argsList.size() > 2) {
+                        String actionFlag = argsList.get(1);
+
+                        // Handle query specification flag (-p)
+                        if (actionFlag.equals("-p")) {
+                            String cmdTarget = argsList.get(2);
+                            if (completionRegistry.containsKey(cmdTarget)) {
+                                String scriptPath = completionRegistry.get(cmdTarget);
+                                // Output standard normalized string mapping
+                                System.out.print("complete -C '" + scriptPath + "' " + cmdTarget + "\r\n");
+                            } else {
+                                System.out.print("complete: " + cmdTarget + ": no completion specification\r\n");
+                            }
+                        }
+                        // Handle registration flag (-C)
+                        else if (actionFlag.equals("-C") && argsList.size() > 3) {
+                            String scriptPath = argsList.get(2);
+                            String cmdTarget = argsList.get(3);
+                            completionRegistry.put(cmdTarget, scriptPath);
+                        }
                     }
                 }
 
