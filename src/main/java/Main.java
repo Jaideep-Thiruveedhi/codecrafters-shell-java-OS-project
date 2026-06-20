@@ -113,7 +113,7 @@ public class Main {
         scanner.close();
     }
 
-    // Argument parser handling unquoted, single/double-quoted, and backslash escape sequences
+    // Updated parser handling unquoted, single-quoted, and conditional double-quoted backslash behaviors
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -125,15 +125,32 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // Handle backslash outside of quotes
+            // 1. Handle backslash strictly OUTSIDE of quotes
             if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
                 if (i + 1 < input.length()) {
-                    i++; // Skip the backslash character index
-                    currentArg.append(input.charAt(i)); // Add the escaped character literally
+                    i++; 
+                    currentArg.append(input.charAt(i)); 
                     hasChars = true;
                 }
             } 
-            // Handle quotes
+            // 2. Handle backslash INSIDE double quotes
+            else if (c == '\\' && inDoubleQuotes) {
+                if (i + 1 < input.length()) {
+                    char nextChar = input.charAt(i + 1);
+                    // Inside double quotes, only escape ", \, $, and `
+                    if (nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`') {
+                        i++; // Skip the backslash character index
+                        currentArg.append(nextChar);
+                    } else {
+                        currentArg.append(c); // Treat backslash literally
+                    }
+                    hasChars = true;
+                } else {
+                    currentArg.append(c);
+                    hasChars = true;
+                }
+            }
+            // 3. Handle quotes
             else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasChars = true; 
@@ -141,7 +158,7 @@ public class Main {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasChars = true;
             } 
-            // Handle space delimiter
+            // 4. Handle space delimiter
             else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
                 if (hasChars) {
                     result.add(currentArg.toString());
@@ -149,7 +166,7 @@ public class Main {
                     hasChars = false;
                 }
             } 
-            // Handle standard character addition
+            // 5. Handle standard characters
             else {
                 currentArg.append(c);
                 hasChars = true;
