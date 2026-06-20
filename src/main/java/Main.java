@@ -141,7 +141,7 @@ public class Main {
                                             String completion = lcp.substring(currentToken.length());
                                             inputBuffer.append(completion);
                                             System.out.print(completion);
-                                            System.flush();
+                                            System.out.flush();
                                             currentKeyIsTab = false; 
                                         } else {
                                             if (!lastKeyWasTab) {
@@ -208,7 +208,7 @@ public class Main {
                                     String completion = completedToken.substring(token.length());
                                     inputBuffer.append(completion);
                                     System.out.print(completion);
-                                    System.out.flush();
+                                    System.out.flush(); // FIXED: Changed from System.flush()
                                 } 
                                 else if (matchedFiles.size() > 1) {
                                     List<String> fileNames = new ArrayList<>();
@@ -248,7 +248,7 @@ public class Main {
                                                 }
                                             }
                                             System.out.print("\n$ " + currentText);
-                                            System.flush();
+                                            System.out.flush();
                                         }
                                     }
                                 } else {
@@ -295,7 +295,7 @@ public class Main {
                                 String completion = (match + " ").substring(currentText.length());
                                 inputBuffer.append(completion);
                                 System.out.print(completion);
-                                System.out.flush();
+                                System.out.flush(); // FIXED: Changed from System.flush()
                             } else if (candidates.size() > 1) {
                                 String lcp = findLongestCommonPrefix(candidates);
                                 if (lcp.length() > currentText.length()) {
@@ -527,6 +527,7 @@ public class Main {
                         String statusField = String.format("%-24s", job.status);
                         System.out.print("[ " + job.jobNumber + " ] " + marker + "  " + statusField + job.commandString + "\n");
                     }
+                    System.setOut(originalOut);
                     System.out.flush();
                 }
 
@@ -593,7 +594,6 @@ public class Main {
         }
     }
 
-    // Shared execution logic wrapper to detect and sweep dead background processes safely
     private static void reapJobs(List<BackgroundJob> backgroundJobs) {
         int totalJobs = backgroundJobs.size();
         List<BackgroundJob> jobsToRemove = new ArrayList<>();
@@ -619,7 +619,8 @@ public class Main {
             }
         }
         backgroundJobs.removeAll(jobsToRemove);
-        System.out.flush(); // FIXED: Changed from System.flush() to System.out.flush()
+        System.out.print(""); 
+        System.out.flush(); 
     }
 
     private static String findLongestCommonPrefix(List<String> strings) {
