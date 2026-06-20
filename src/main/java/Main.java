@@ -399,23 +399,7 @@ public class Main {
                     List<Job> sortedJobs = new ArrayList<>(jobList);
                     sortedJobs.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
                     
-                    // Print all running jobs first
-                    for (Job job : sortedJobs) {
-                        if (job.status.equals("Running")) {
-                            char marker;
-                            if (job.jobNumber == currentJobNumber) {
-                                marker = '+';
-                            } else if (job.jobNumber == previousJobNumber) {
-                                marker = '-';
-                            } else {
-                                marker = ' ';
-                            }
-                            String statusField = String.format("%-24s", job.status);
-                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
-                        }
-                    }
-                    
-                    // Then display and remove done jobs (only those not shown yet)
+                    // First display done jobs that haven't been shown
                     List<Job> jobsToRemove = new ArrayList<>();
                     for (Job job : sortedJobs) {
                         if (job.status.equals("Done") && !shownDoneJobs.contains(job.jobNumber)) {
@@ -434,7 +418,23 @@ public class Main {
                         }
                     }
                     
-                    // Also remove done jobs that HAVE been shown (from automatic reaping)
+                    // Then print all running jobs
+                    for (Job job : sortedJobs) {
+                        if (job.status.equals("Running")) {
+                            char marker;
+                            if (job.jobNumber == currentJobNumber) {
+                                marker = '+';
+                            } else if (job.jobNumber == previousJobNumber) {
+                                marker = '-';
+                            } else {
+                                marker = ' ';
+                            }
+                            String statusField = String.format("%-24s", job.status);
+                            originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
+                        }
+                    }
+                    
+                    // Remove all done jobs
                     for (Job job : sortedJobs) {
                         if (job.status.equals("Done")) {
                             jobsToRemove.add(job);
