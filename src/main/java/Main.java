@@ -6,6 +6,8 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
+        // Track the current working directory dynamically
+        File currentDir = new File(System.getProperty("user.dir"));
 
         while (true) {
             System.out.print("$ ");
@@ -27,16 +29,26 @@ public class Main {
 
             // 3. Handle "pwd"
             else if (input.equals("pwd")) {
-                // Print the current working directory
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDir.getAbsolutePath());
             }
 
-            // 4. Handle "type"
+            // 4. Handle "cd" (Absolute Paths)
+            else if (input.startsWith("cd ")) {
+                String targetPath = input.substring(3).trim();
+                File targetDir = new File(targetPath);
+
+                if (targetDir.exists() && targetDir.isDirectory()) {
+                    currentDir = targetDir;
+                } else {
+                    System.out.println("cd: " + targetPath + ": No such file or directory");
+                }
+            }
+
+            // 5. Handle "type"
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
                 
-                // Add "pwd" to the list of known shell builtins
-                if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd")) {
+                if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
                     String fullPath = getPath(arg);
@@ -48,7 +60,7 @@ public class Main {
                 }
             }
 
-            // 5. Handle external program execution
+            // 6. Handle external program execution
             else {
                 String[] parts = input.split(" ");
                 String command = parts[0];
@@ -63,6 +75,8 @@ public class Main {
                     
                     try {
                         ProcessBuilder pb = new ProcessBuilder(commandList);
+                        // Ensure external commands run inside your updated current directory context
+                        pb.directory(currentDir);
                         pb.inheritIO();
                         Process process = pb.start();
                         process.waitFor();
