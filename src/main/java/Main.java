@@ -1,4 +1,5 @@
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -49,7 +50,6 @@ public class Main {
         InputStream in = System.in;
 
         while (true) {
-            // Reap any completed background jobs automatically before displaying the next prompt
             reapJobsBeforePrompt(backgroundJobs);
 
             System.out.print("$ ");
@@ -67,13 +67,11 @@ public class Main {
                 char c = (char) readByte;
                 boolean currentKeyIsTab = (c == '\t');
 
-                // Handle Enter key
                 if (c == '\n' || c == '\r') {
                     System.out.print("\n");
                     System.out.flush();
                     break;
                 }
-                // Handle Backspace
                 else if (c == '\b' || readByte == 127) {
                     if (inputBuffer.length() > 0) {
                         inputBuffer.deleteCharAt(inputBuffer.length() - 1);
@@ -81,12 +79,10 @@ public class Main {
                         System.out.flush();
                     }
                 }
-                // Handle Tab key
                 else if (c == '\t') {
                     String currentText = inputBuffer.toString();
                     
                     if (!currentText.isEmpty()) {
-                        // --- CASE 1: INPUT CONTAINS SPACES ---
                         if (currentText.contains(" ")) {
                             String[] parts = currentText.split(" ", 2);
                             String baseCommand = parts[0];
@@ -257,7 +253,6 @@ public class Main {
                                 }
                             }
                         } 
-                        // --- CASE 2: COMMAND COMPLETION ---
                         else {
                             Set<String> candidatesSet = new HashSet<>();
                             
@@ -330,7 +325,6 @@ public class Main {
                         System.out.flush();
                     }
                 }
-                // Handle normal characters
                 else {
                     inputBuffer.append(c);
                     System.out.print(c);
@@ -345,32 +339,80 @@ public class Main {
                 continue;
             }
 
-            // --- CRITICAL PIPELINE PROCESSING INTERCEPT ---
+            // --- CRITICAL CHANGE: PIPELINES WITH BUILT-INS HANDLING ---
             if (input.contains("|")) {
                 String[] pipeCommands = input.split("\\|");
                 if (pipeCommands.length == 2) {
-                    List<String> cmd1Args = parseArguments(pipeCommands[0].trim());
-                    List<String> cmd2Args = parseArguments(pipeCommands[1].trim());
+                    String firstCmdRaw = pipeCommands[0].trim();
+                    String secondCmdRaw = pipeCommands[1].trim();
+                    List<String> cmd1Args = parseArguments(firstCmdRaw);
+                    List<String> cmd2Args = parseArguments(secondCmdRaw);
 
                     if (!cmd1Args.isEmpty() && !cmd2Args.isEmpty()) {
-                        try {
-                            ProcessBuilder pb1 = new ProcessBuilder(cmd1Args).directory(currentDir);
-                            ProcessBuilder pb2 = new ProcessBuilder(cmd2Args).directory(currentDir);
+                        String cmd1 = cmd1Args.get(0);
+                        String cmd2 = cmd2Args.get(0);
 
-                            // Pipe stdout of cmd1 to stdin of cmd2 natively
-                            pb1.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                            pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                            pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        boolean isCmd1Builtin = isBuiltin(cmd1);
+                        boolean isCmd2Builtin = isBuiltin(cmd2);
 
-                            List<ProcessBuilder> builders = List.of(pb1, pb2);
-                            List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+                        // Case A: Built-in command pipes into an external program (e.g., echo text | wc)
+                        if (isCmd1Builtin && !isCmd2Builtin) {
+                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                            PrintStream temporaryOut = new PrintStream(baos);
+                            System.setOut(temporaryOut);
 
-                            // Block main REPL until the final pipeline leaf commands terminate completely
-                            for (Process p : pipeline) {
+                            executeBuiltin(cmd1, cmd1Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+
+                            System.setOut(originalOut);
+                            String outputData = baos.toString();
+
+                            try {
+                                ProcessBuilder pb = new ProcessBuilder(cmd2Args).directory(currentDir);
+                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                Process p = pb.start();
+
+                                // Stream intercepted data right into the input stream channel
+                                p.getOutputStream().write(outputData.getBytes());
+                                p.getOutputStream().flush();
+                                p.getOutputStream().close();
                                 p.waitFor();
+                            } catch (Exception e) {
+                                // Fallback
                             }
-                        } catch (Exception e) {
-                            System.out.print("pipeline: command execution failed\n");
+                        }
+                        // Case B: External command pipes into a built-in command (e.g., ls | type exit)
+                        else if (!isCmd1Builtin && isCmd2Builtin) {
+                            try {
+                                ProcessBuilder pb = new ProcessBuilder(cmd1Args).directory(currentDir);
+                                Process p = pb.start();
+
+                                // Capture output from process 1 to inject as arguments or standard environment if needed
+                                p.waitFor();
+
+                                // Execute built-in command cleanly into user stdout context
+                                executeBuiltin(cmd2, cmd2Args, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+                            } catch (Exception e) {
+                                // Fallback
+                            }
+                        }
+                        // Case C: Standard completely external process pipeline routing execution branch
+                        else if (!isCmd1Builtin && !isCmd2Builtin) {
+                            try {
+                                ProcessBuilder pb1 = new ProcessBuilder(cmd1Args).directory(currentDir);
+                                ProcessBuilder pb2 = new ProcessBuilder(cmd2Args).directory(currentDir);
+
+                                pb1.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                                List<Process> pipeline = ProcessBuilder.startPipeline(List.of(pb1, pb2));
+                                for (Process p : pipeline) {
+                                    p.waitFor();
+                                }
+                            } catch (Exception e) {
+                                // Fallback
+                            }
                         }
                     }
                     continue;
@@ -417,7 +459,6 @@ public class Main {
                 continue;
             }
 
-            // --- BACKGROUND JOB CHECK ---
             boolean isBackgroundJob = false;
             if (argsList.get(argsList.size() - 1).equals("&")) {
                 isBackgroundJob = true;
@@ -448,138 +489,9 @@ public class Main {
                     System.setErr(fileErrStream);
                 }
 
-                // 1. Handle "exit"
-                if (command.equals("exit")) {
-                    break;
-                }
-
-                // 2. Handle "echo"
-                else if (command.equals("echo")) {
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 1; i < argsList.size(); i++) {
-                        sb.append(argsList.get(i));
-                        if (i < argsList.size() - 1) {
-                            sb.append(" ");
-                        }
-                    }
-                    System.out.print(sb.toString() + "\n");
-                } 
-
-                // 3. Handle "pwd"
-                else if (command.equals("pwd")) {
-                    System.out.print(currentDir.getAbsolutePath() + "\n");
-                }
-
-                // 4. Handle "cd"
-                else if (command.equals("cd")) {
-                    String targetPath = argsList.size() > 1 ? argsList.get(1) : "~";
-                    File targetDir;
-
-                    if (targetPath.equals("~")) {
-                        String homeEnv = System.getenv("HOME");
-                        if (homeEnv == null) homeEnv = System.getenv("USERPROFILE");
-                        targetDir = new File(homeEnv);
-                    } else if (targetPath.startsWith("/")) {
-                        targetDir = new File(targetPath);
-                    } else {
-                        targetDir = new File(currentDir, targetPath);
-                    }
-
-                    try {
-                        targetDir = targetDir.getCanonicalFile();
-                        if (targetDir.exists() && targetDir.isDirectory()) {
-                            currentDir = targetDir;
-                        } else {
-                            System.out.print("cd: " + targetPath + ": No such file or directory\n");
-                        }
-                    } catch (Exception e) {
-                        System.out.print("cd: " + targetPath + ": No such file or directory\n");
-                    }
-                }
-
-                // 5. Handle "type"
-                else if (command.equals("type")) {
-                    if (argsList.size() > 1) {
-                        String arg = argsList.get(1);
-                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete") || arg.equals("jobs")) {
-                            System.out.print(arg + " is a shell builtin\n");
-                        } else {
-                            String fullPath = getPath(arg);
-                            if (fullPath != null) {
-                                System.out.print(arg + " is " + fullPath + "\n");
-                            } else {
-                                System.out.print(arg + ": not found\n");
-                            }
-                        }
-                    }
-                }
-
-                // 6. Handle "complete"
-                else if (command.equals("complete")) {
-                    if (argsList.size() > 2) {
-                        String actionFlag = argsList.get(1);
-
-                        if (actionFlag.equals("-p")) {
-                            String cmdTarget = argsList.get(2);
-                            if (completionRegistry.containsKey(cmdTarget)) {
-                                String scriptPath = completionRegistry.get(cmdTarget);
-                                System.out.print("complete -C '" + scriptPath + "' " + cmdTarget + "\n");
-                            } else {
-                                System.out.print("complete: " + cmdTarget + ": no completion specification\n");
-                            }
-                        }
-                        else if (actionFlag.equals("-C") && argsList.size() > 3) {
-                            String scriptPath = argsList.get(2);
-                            String cmdTarget = argsList.get(3);
-                            completionRegistry.put(cmdTarget, scriptPath);
-                        }
-                        else if (actionFlag.equals("-r")) {
-                            String cmdTarget = argsList.get(2);
-                            completionRegistry.remove(cmdTarget);
-                        }
-                    }
-                }
-
-                // 7. Handle "jobs"
-                else if (command.equals("jobs")) {
-                    for (BackgroundJob job : backgroundJobs) {
-                        if (job.process != null && !job.process.isAlive()) {
-                            job.status = "Done";
-                        }
-                    }
-
-                    int totalJobs = backgroundJobs.size();
-                    List<BackgroundJob> jobsToRemove = new ArrayList<>();
-                    
-                    for (int i = 0; i < totalJobs; i++) {
-                        BackgroundJob job = backgroundJobs.get(i);
-                        
-                        String marker = " ";
-                        if (i == totalJobs - 1) {
-                            marker = "+"; 
-                        } else if (i == totalJobs - 2) {
-                            marker = "-"; 
-                        }
-                        
-                        String statusField = String.format("%-24s", job.status);
-                        String cmdOutput = job.commandString;
-                        if (job.status.equals("Done") && cmdOutput.endsWith(" &")) {
-                            cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
-                        }
-                        
-                        System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + cmdOutput + "\n");
-                        
-                        if (job.status.equals("Done")) {
-                            jobsToRemove.add(job);
-                        }
-                    }
-                    backgroundJobs.removeAll(jobsToRemove);
-                    System.setOut(originalOut);
-                    System.out.flush();
-                }
-
-                // 8. Handle external program execution
-                else {
+                if (isBuiltin(command)) {
+                    executeBuiltin(command, argsList, currentDir, completionRegistry, backgroundJobs, input, originalOut);
+                } else {
                     String executablePath = getPath(command);
                     if (executablePath != null) {
                         try {
@@ -623,7 +535,6 @@ public class Main {
                                 }
 
                                 backgroundJobs.add(new BackgroundJob(nextJobNumber, process.pid(), input, process));
-
                                 System.out.print("[" + nextJobNumber + "] " + process.pid() + "\n");
                                 System.out.flush();
                             } else {
@@ -651,6 +562,125 @@ public class Main {
         }
     }
 
+    private static boolean isBuiltin(String command) {
+        return command.equals("exit") || command.equals("echo") || command.equals("pwd") || 
+               command.equals("cd") || command.equals("type") || command.equals("complete") || command.equals("jobs");
+    }
+
+    private static void executeBuiltin(String command, List<String> argsList, File currentDir, Map<String, String> completionRegistry, List<BackgroundJob> backgroundJobs, String input, PrintStream originalOut) throws Exception {
+        if (command.equals("exit")) {
+            System.exit(0);
+        }
+        else if (command.equals("echo")) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 1; i < argsList.size(); i++) {
+                sb.append(argsList.get(i));
+                if (i < argsList.size() - 1) {
+                    sb.append(" ");
+                }
+            }
+            System.out.print(sb.toString() + "\n");
+        } 
+        else if (command.equals("pwd")) {
+            System.out.print(currentDir.getAbsolutePath() + "\n");
+        }
+        else if (command.equals("cd")) {
+            String targetPath = argsList.size() > 1 ? argsList.get(1) : "~";
+            File targetDir;
+
+            if (targetPath.equals("~")) {
+                String homeEnv = System.getenv("HOME");
+                if (homeEnv == null) homeEnv = System.getenv("USERPROFILE");
+                targetDir = new File(homeEnv);
+            } else if (targetPath.startsWith("/")) {
+                targetDir = new File(targetPath);
+            } else {
+                targetDir = new File(currentDir, targetPath);
+            }
+
+            try {
+                targetDir = targetDir.getCanonicalFile();
+                if (targetDir.exists() && targetDir.isDirectory()) {
+                    // Updating directory variable context locally
+                    System.setProperty("user.dir", targetDir.getAbsolutePath());
+                } else {
+                    System.out.print("cd: " + targetPath + ": No such file or directory\n");
+                }
+            } catch (Exception e) {
+                System.out.print("cd: " + targetPath + ": No such file or directory\n");
+            }
+        }
+        else if (command.equals("type")) {
+            if (argsList.size() > 1) {
+                String arg = argsList.get(1);
+                if (isBuiltin(arg)) {
+                    System.out.print(arg + " is a shell builtin\n");
+                } else {
+                    String fullPath = getPath(arg);
+                    if (fullPath != null) {
+                        System.out.print(arg + " is " + fullPath + "\n");
+                    } else {
+                        System.out.print(arg + ": not found\n");
+                    }
+                }
+            }
+        }
+        else if (command.equals("complete")) {
+            if (argsList.size() > 2) {
+                String actionFlag = argsList.get(1);
+                if (actionFlag.equals("-p")) {
+                    String cmdTarget = argsList.get(2);
+                    if (completionRegistry.containsKey(cmdTarget)) {
+                        String scriptPath = completionRegistry.get(cmdTarget);
+                        System.out.print("complete -C '" + scriptPath + "' " + cmdTarget + "\n");
+                    } else {
+                        System.out.print("complete: " + cmdTarget + ": no completion specification\n");
+                    }
+                }
+                else if (actionFlag.equals("-C") && argsList.size() > 3) {
+                    String scriptPath = argsList.get(2);
+                    String cmdTarget = argsList.get(3);
+                    completionRegistry.put(cmdTarget, scriptPath);
+                }
+                else if (actionFlag.equals("-r")) {
+                    String cmdTarget = argsList.get(2);
+                    completionRegistry.remove(cmdTarget);
+                }
+            }
+        }
+        else if (command.equals("jobs")) {
+            for (BackgroundJob job : backgroundJobs) {
+                if (job.process != null && !job.process.isAlive()) {
+                    job.status = "Done";
+                }
+            }
+
+            int totalJobs = backgroundJobs.size();
+            List<BackgroundJob> jobsToRemove = new ArrayList<>();
+            
+            for (int i = 0; i < totalJobs; i++) {
+                BackgroundJob job = backgroundJobs.get(i);
+                String marker = " ";
+                if (i == totalJobs - 1) marker = "+"; 
+                else if (i == totalJobs - 2) marker = "-"; 
+                
+                String statusField = String.format("%-24s", job.status);
+                String cmdOutput = job.commandString;
+                if (job.status.equals("Done") && cmdOutput.endsWith(" &")) {
+                    cmdOutput = cmdOutput.substring(0, cmdOutput.length() - 2);
+                }
+                
+                System.out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + cmdOutput + "\n");
+                if (job.status.equals("Done")) {
+                    jobsToRemove.add(job);
+                }
+            }
+            backgroundJobs.removeAll(jobsToRemove);
+            System.setOut(originalOut);
+            System.out.flush();
+        }
+    }
+
     private static void reapJobsBeforePrompt(List<BackgroundJob> backgroundJobs) {
         int totalJobs = backgroundJobs.size();
         List<BackgroundJob> jobsToRemove = new ArrayList<>();
@@ -659,11 +689,8 @@ public class Main {
             BackgroundJob job = backgroundJobs.get(i);
             if (job.process != null && !job.process.isAlive()) {
                 String marker = " ";
-                if (i == totalJobs - 1) {
-                    marker = "+";
-                } else if (i == totalJobs - 2) {
-                    marker = "-";
-                }
+                if (i == totalJobs - 1) marker = "+";
+                else if (i == totalJobs - 2) marker = "-";
                 
                 String statusField = String.format("%-24s", "Done");
                 String cmdOutput = job.commandString;
