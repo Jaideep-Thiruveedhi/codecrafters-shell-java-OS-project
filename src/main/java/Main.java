@@ -25,11 +25,18 @@ public class Main {
                 System.out.println(input.substring(5));
             } 
 
-            // 3. Handle "type"
+            // 3. Handle "pwd"
+            else if (input.equals("pwd")) {
+                // Print the current working directory
+                System.out.println(System.getProperty("user.dir"));
+            }
+
+            // 4. Handle "type"
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5).trim();
                 
-                if (arg.equals("exit") || arg.equals("echo") || arg.equals("type")) {
+                // Add "pwd" to the list of known shell builtins
+                if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
                     String fullPath = getPath(arg);
@@ -41,24 +48,20 @@ public class Main {
                 }
             }
 
-            // 4. Handle external program execution
+            // 5. Handle external program execution
             else {
-                // Split the input into the executable name and its arguments
                 String[] parts = input.split(" ");
                 String command = parts[0];
-                
                 String executablePath = getPath(command);
                 
                 if (executablePath != null) {
-                    // Reconstruct the full list of arguments for the process
                     List<String> commandList = new ArrayList<>();
-                    commandList.add(command); // Use the command name directly rather than absolute path to avoid signature mismatch
+                    commandList.add(command);
                     for (int i = 1; i < parts.length; i++) {
                         commandList.add(parts[i]);
                     }
                     
                     try {
-                        // Start the process and inherit I/O so its output prints directly to your terminal
                         ProcessBuilder pb = new ProcessBuilder(commandList);
                         pb.inheritIO();
                         Process process = pb.start();
