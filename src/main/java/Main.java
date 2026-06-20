@@ -116,18 +116,15 @@ public class Main {
                                         System.out.print(completion);
                                         System.out.flush();
                                     } else if (scriptCandidates.size() > 1) {
-                                        // CRITICAL CHANGE: Compute LCP for script candidates before breaking into bell/list fallbacks
                                         String lcp = findLongestCommonPrefix(scriptCandidates);
                                         
                                         if (lcp.length() > currentToken.length()) {
-                                            // Partially complete up to LCP without appending a trailing space
                                             String completion = lcp.substring(currentToken.length());
                                             inputBuffer.append(completion);
                                             System.out.print(completion);
                                             System.out.flush();
-                                            currentKeyIsTab = false; // Reset toggle since we advanced the text buffer
+                                            currentKeyIsTab = false; 
                                         } else {
-                                            // No LCP advance possible -> perform standard sequential tab checks
                                             if (!lastKeyWasTab) {
                                                 System.out.print("\u0007");
                                                 System.out.flush();
@@ -473,6 +470,11 @@ public class Main {
                             String scriptPath = argsList.get(2);
                             String cmdTarget = argsList.get(3);
                             completionRegistry.put(cmdTarget, scriptPath);
+                        }
+                        // CRITICAL CHANGE: Handle the unregistration flag (-r)
+                        else if (actionFlag.equals("-r")) {
+                            String cmdTarget = argsList.get(2);
+                            completionRegistry.remove(cmdTarget);
                         }
                     }
                 }
