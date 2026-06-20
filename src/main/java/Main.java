@@ -13,6 +13,21 @@ import java.util.Map;
 import java.util.Set;
 
 public class Main {
+    // Structural helper class to hold active background job context
+    static class BackgroundJob {
+        int jobNumber;
+        long pid;
+        String commandString;
+        String status;
+
+        public BackgroundJob(int jobNumber, long pid, String commandString) {
+            this.jobNumber = jobNumber;
+            this.pid = pid;
+            this.commandString = commandString;
+            this.status = "Running";
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         File currentDir = new File(System.getProperty("user.dir"));
 
@@ -20,6 +35,9 @@ public class Main {
         PrintStream originalErr = System.err;
 
         Map<String, String> completionRegistry = new HashMap<>();
+        
+        // Dynamic list tracker container to monitor background jobs running in the shell memory context
+        List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
         // Put the terminal into raw mode
         try {
@@ -228,7 +246,7 @@ public class Main {
                                                 }
                                             }
                                             System.out.print("\n$ " + currentText);
-                                            System.out.flush();
+                                            System.flush();
                                         }
                                     }
                                 } else {
@@ -488,9 +506,14 @@ public class Main {
                     }
                 }
 
-                // 7. Handle "jobs"
+                // 7. Handle "jobs" (CRITICAL CHANGE: Format and output stored job items correctly)
                 else if (command.equals("jobs")) {
-                    // Empty implementation
+                    for (BackgroundJob job : backgroundJobs) {
+                        // "Running" padded to 24 characters left-aligned field width
+                        String statusField = String.format("%-24s", job.status);
+                        System.out.print("[ " + job.jobNumber + " ] +  " + statusField + job.commandString + "\n");
+                    }
+                    System.out.flush();
                 }
 
                 // 8. Handle external program execution
@@ -526,9 +549,13 @@ public class Main {
                             Process process = pb.start();
                             
                             if (isBackgroundJob) {
-                                // Use originalOut to ensure output goes to terminal, not any redirected stream
-                                originalOut.print("[1] " + process.pid() + "\n");
-                                originalOut.flush();
+                                int nextJobNumber = backgroundJobs.size() + 1;
+                                // Save with original text suffix flag back to memory structure
+                                String fullCommandString = input;
+                                backgroundJobs.add(new BackgroundJob(nextJobNumber, process.pid(), fullCommandString));
+
+                                System.out.print("[" + nextJobNumber + "] " + process.pid() + "\n");
+                                System.out.flush();
                             } else {
                                 process.waitFor();
                             }
