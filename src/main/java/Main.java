@@ -1,4 +1,6 @@
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -8,6 +10,9 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
         File currentDir = new File(System.getProperty("user.dir"));
 
+        // Store the original standard output stream so we can restore it
+        PrintStream originalOut = System.out;
+
         while (true) {
             System.out.print("$ ");
             String input = scanner.nextLine().trim();
@@ -16,96 +21,149 @@ public class Main {
                 continue;
             }
 
-            List<String> argsList = parseArguments(input);
+            List<String> rawArgsList = parseArguments(input);
+            if (rawArgsList.isEmpty()) {
+                continue;
+            }
+
+            // --- REDIRECTION PARSING ---
+            String redirectFile = null;
+            List<String> argsList = new ArrayList<>();
+
+            for (int i = 0; i < rawArgsList.size(); i++) {
+                String arg = rawArgsList.get(i);
+                if ((arg.equals(">") || arg.equals("1>")) && i + 1 < rawArgsList.size()) {
+                    redirectFile = rawArgsList.get(i + 1);
+                    i++; // Skip the filename since we processed it
+                } else {
+                    argsList.add(arg);
+                }
+            }
+
             if (argsList.isEmpty()) {
                 continue;
             }
 
             String command = argsList.get(0);
 
-            // 1. Handle "exit"
-            if (command.equals("exit")) {
-                break;
-            }
-
-            // 2. Handle "echo"
-            else if (command.equals("echo")) {
-                StringBuilder sb = new StringBuilder();
-                for (int i = 1; i < argsList.size(); i++) {
-                    sb.append(argsList.get(i));
-                    if (i < argsList.size() - 1) {
-                        sb.append(" ");
-                    }
-                }
-                System.out.println(sb.toString());
-            } 
-
-            // 3. Handle "pwd"
-            else if (command.equals("pwd")) {
-                System.out.println(currentDir.getAbsolutePath());
-            }
-
-            // 4. Handle "cd"
-            else if (command.equals("cd")) {
-                String targetPath = argsList.size() > 1 ? argsList.get(1) : "~";
-                File targetDir;
-
-                if (targetPath.equals("~")) {
-                    String homeEnv = System.getenv("HOME");
-                    if (homeEnv == null) {
-                        homeEnv = System.getenv("USERPROFILE");
-                    }
-                    targetDir = new File(homeEnv);
-                } else if (targetPath.startsWith("/")) {
-                    targetDir = new File(targetPath);
-                } else {
-                    targetDir = new File(currentDir, targetPath);
-                }
-
+            // Set up file redirection if a redirect operator was encountered
+            PrintStream fileOutStream = null;
+            if (redirectFile != null) {
                 try {
-                    targetDir = targetDir.getCanonicalFile();
-                    if (targetDir.exists() && targetDir.isDirectory()) {
-                        currentDir = targetDir;
+                    File outFile = new File(redirectFile);
+                    // Ensure parent directories exist if a nested path is given
+                    if (outFile.getParentFile() != null) {
+                        outFile.getParentFile().mkdirs();
+                    }
+                    fileOutStream = new PrintStream(new FileOutputStream(outFile, false)); // false = overwrite mode
+                    System.setOut(fileOutStream);
+                } catch (Exception e) {
+                    System.err.println("Shell error setting up redirection: " + e.getMessage());
+                    continue;
+                }
+            }
+
+            try {
+                // 1. Handle "exit"
+                if (command.equals("exit")) {
+                    break;
+                }
+
+                // 2. Handle "echo"
+                else if (command.equals("echo")) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 1; i < argsList.size(); i++) {
+                        sb.append(argsList.get(i));
+                        if (i < argsList.size() - 1) {
+                            sb.append(" ");
+                        }
+                    }
+                    System.out.println(sb.toString());
+                } 
+
+                // 3. Handle "pwd"
+                else if (command.equals("pwd")) {
+                    System.out.println(currentDir.getAbsolutePath());
+                }
+
+                // 4. Handle "cd"
+                else if (command.equals("cd")) {
+                    String targetPath = argsList.size() > 1 ? argsList.get(1) : "~";
+                    File targetDir;
+
+                    if (targetPath.equals("~")) {
+                        String homeEnv = System.getenv("HOME");
+                        if (homeEnv == null) {
+                            homeEnv = System.getenv("USERPROFILE");
+                        }
+                        targetDir = new File(homeEnv);
+                    } else if (targetPath.startsWith("/")) {
+                        targetDir = new File(targetPath);
                     } else {
+                        targetDir = new File(currentDir, targetPath);
+                    }
+
+                    try {
+                        targetDir = targetDir.getCanonicalFile();
+                        if (targetDir.exists() && targetDir.isDirectory()) {
+                            currentDir = targetDir;
+                        } else {
+                            System.out.println("cd: " + targetPath + ": No such file or directory");
+                        }
+                    } catch (Exception e) {
                         System.out.println("cd: " + targetPath + ": No such file or directory");
                     }
-                } catch (Exception e) {
-                    System.out.println("cd: " + targetPath + ": No such file or directory");
                 }
-            }
 
-            // 5. Handle "type"
-            else if (command.equals("type")) {
-                if (argsList.size() > 1) {
-                    String arg = argsList.get(1);
-                    if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
-                        System.out.println(arg + " is a shell builtin");
-                    } else {
-                        String fullPath = getPath(arg);
-                        if (fullPath != null) {
-                            System.out.println(arg + " is " + fullPath);
+                // 5. Handle "type"
+                else if (command.equals("type")) {
+                    if (argsList.size() > 1) {
+                        String arg = argsList.get(1);
+                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
+                            System.out.println(arg + " is a shell builtin");
                         } else {
-                            System.out.println(arg + ": not found");
+                            String fullPath = getPath(arg);
+                            if (fullPath != null) {
+                                System.out.println(arg + " is " + fullPath);
+                            } else {
+                                System.out.println(arg + ": not found");
+                            }
                         }
                     }
                 }
-            }
 
-            // 6. Handle external program execution (like cat, etc.)
-            else {
-                String executablePath = getPath(command);
-                if (executablePath != null) {
-                    try {
-                        ProcessBuilder pb = new ProcessBuilder(argsList);
-                        pb.directory(currentDir);
-                        pb.inheritIO();
-                        Process process = pb.start();
-                        process.waitFor();
-                    } catch (Exception e) {
+                // 6. Handle external program execution (like cat, ls, etc.)
+                else {
+                    String executablePath = getPath(command);
+                    if (executablePath != null) {
+                        try {
+                            ProcessBuilder pb = new ProcessBuilder(argsList);
+                            pb.directory(currentDir);
+                            
+                            if (redirectFile != null) {
+                                // For external commands, let ProcessBuilder handle stdout routing straight to the file
+                                pb.redirectOutput(new File(redirectFile));
+                                // Redirect error to inherit from shell process so stderr stays on the terminal window
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            } else {
+                                pb.inheritIO();
+                            }
+                            
+                            Process process = pb.start();
+                            process.waitFor();
+                        } catch (Exception e) {
+                            System.out.println(command + ": command not found");
+                        }
+                    } else {
                         System.out.println(command + ": command not found");
                     }
-                } else {
-                    System.out.println(command + ": command not found");
+                }
+            } finally {
+                // Always clean up streams and restore original stdout at the end of every command cycle
+                if (fileOutStream != null) {
+                    fileOutStream.flush();
+                    fileOutStream.close();
+                    System.setOut(originalOut);
                 }
             }
         }
@@ -113,7 +171,6 @@ public class Main {
         scanner.close();
     }
 
-    // Updated parser handling unquoted, single-quoted, and conditional double-quoted backslash behaviors
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
@@ -125,7 +182,6 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            // 1. Handle backslash strictly OUTSIDE of quotes
             if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
                 if (i + 1 < input.length()) {
                     i++; 
@@ -133,16 +189,14 @@ public class Main {
                     hasChars = true;
                 }
             } 
-            // 2. Handle backslash INSIDE double quotes
             else if (c == '\\' && inDoubleQuotes) {
                 if (i + 1 < input.length()) {
                     char nextChar = input.charAt(i + 1);
-                    // Inside double quotes, only escape ", \, $, and `
                     if (nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`') {
-                        i++; // Skip the backslash character index
+                        i++; 
                         currentArg.append(nextChar);
                     } else {
-                        currentArg.append(c); // Treat backslash literally
+                        currentArg.append(c); 
                     }
                     hasChars = true;
                 } else {
@@ -150,7 +204,6 @@ public class Main {
                     hasChars = true;
                 }
             }
-            // 3. Handle quotes
             else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasChars = true; 
@@ -158,7 +211,6 @@ public class Main {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasChars = true;
             } 
-            // 4. Handle space delimiter
             else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
                 if (hasChars) {
                     result.add(currentArg.toString());
@@ -166,7 +218,6 @@ public class Main {
                     hasChars = false;
                 }
             } 
-            // 5. Handle standard characters
             else {
                 currentArg.append(c);
                 hasChars = true;
