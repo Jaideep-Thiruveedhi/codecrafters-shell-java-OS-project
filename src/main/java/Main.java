@@ -66,37 +66,45 @@ public class Main {
                     String currentText = inputBuffer.toString();
                     
                     if (!currentText.isEmpty()) {
-                        // --- CASE 1: INPUT CONTAINS SPACES (Argument / Filename / Programmable Completion) ---
+                        // --- CASE 1: INPUT CONTAINS SPACES ---
                         if (currentText.contains(" ")) {
-                            // Split input to find the primary command
                             String[] parts = currentText.split(" ", 2);
                             String baseCommand = parts[0];
 
-                            // CRITICAL CHANGE: Check if a programmable completer script is registered for this command
+                            // Check if a programmable completer script is registered
                             if (completionRegistry.containsKey(baseCommand)) {
                                 String scriptPath = completionRegistry.get(baseCommand);
                                 try {
-                                    ProcessBuilder scriptBuilder = new ProcessBuilder(scriptPath);
+                                    // Parse arguments context out from raw entry
+                                    int lastSpaceIndex = currentText.lastIndexOf(' ');
+                                    String currentToken = currentText.substring(lastSpaceIndex + 1);
+                                    
+                                    // Deduce preceding word logic safely
+                                    String textBeforeCurrentToken = currentText.substring(0, lastSpaceIndex).trim();
+                                    String prevToken = "";
+                                    if (textBeforeCurrentToken.contains(" ")) {
+                                        prevToken = textBeforeCurrentToken.substring(textBeforeCurrentToken.lastIndexOf(' ') + 1);
+                                    } else if (!textBeforeCurrentToken.equals(baseCommand)) {
+                                        prevToken = textBeforeCurrentToken;
+                                    }
+
+                                    // CRITICAL CHANGE: Pass base command, current token, and previous token as args to ProcessBuilder
+                                    ProcessBuilder scriptBuilder = new ProcessBuilder(scriptPath, baseCommand, currentToken, prevToken);
                                     scriptBuilder.directory(currentDir);
                                     Process scriptProcess = scriptBuilder.start();
 
-                                    // Read the script output lines
                                     BufferedReader reader = new BufferedReader(new InputStreamReader(scriptProcess.getInputStream()));
                                     String line = reader.readLine();
                                     scriptProcess.waitFor();
 
                                     if (line != null && !line.trim().isEmpty()) {
-                                        // Complete the input with the line output followed by a trailing space
                                         String completedToken = line.trim() + " ";
-                                        int lastSpaceIndex = currentText.lastIndexOf(' ');
-                                        String currentToken = currentText.substring(lastSpaceIndex + 1);
-                                        
                                         String completion = completedToken.substring(currentToken.length());
                                         inputBuffer.append(completion);
                                         System.out.print(completion);
                                         System.out.flush();
                                     } else {
-                                        System.out.print("\u0007");
+                                        System.out.print("\u0007"); 
                                         System.out.flush();
                                     }
                                 } catch (Exception e) {
