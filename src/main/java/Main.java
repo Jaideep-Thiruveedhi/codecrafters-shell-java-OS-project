@@ -4,16 +4,19 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        // Keep the shell running indefinitely
         while (true) {
-            // Step 1: Print the prompt
             System.out.print("$ ");
-
-            // Step 2: Wait for user input
             String input = scanner.nextLine();
 
-            // Step 3: Print the "command not found" message
+            // Check if the user entered the exit command
+            if (input.equals("exit 0")) {
+                break; // Exit the loop and close the shell
+            }
+
+            // If it's not a valid command, print the error
             System.out.println(input + ": command not found");
         }
+        
+        scanner.close();
     }
 }
