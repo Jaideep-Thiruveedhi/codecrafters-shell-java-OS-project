@@ -88,7 +88,6 @@ public class Main {
                             }
                             
                             if (matchedFiles.size() == 1) {
-                                // Single unique match remaining -> apply trailing formatting characters safely
                                 File matchFile = matchedFiles.get(0);
                                 String completedToken;
                                 if (matchFile.isDirectory()) {
@@ -102,7 +101,6 @@ public class Main {
                                 System.out.print(completion);
                                 System.out.flush();
                             } 
-                            // CRITICAL CHANGE: Implement LCP calculation logic for filename matches
                             else if (matchedFiles.size() > 1) {
                                 List<String> fileNames = new ArrayList<>();
                                 for (File file : matchedFiles) {
@@ -112,15 +110,13 @@ public class Main {
                                 String lcp = findLongestCommonPrefix(fileNames);
                                 
                                 if (lcp.length() > prefix.length()) {
-                                    // Partially complete up to LCP without appending trailing slash/space yet
                                     String completedToken = dirPath + lcp;
                                     String completion = completedToken.substring(token.length());
                                     inputBuffer.append(completion);
                                     System.out.print(completion);
                                     System.out.flush();
-                                    currentKeyIsTab = false; // Reset toggle since we advanced the text buffer
+                                    currentKeyIsTab = false; 
                                 } else {
-                                    // LCP matches current text -> Fall back to sequential tab checks
                                     if (!lastKeyWasTab) {
                                         System.out.print("\u0007");
                                         System.out.flush();
@@ -160,6 +156,7 @@ public class Main {
                             if ("pwd".startsWith(currentText)) candidatesSet.add("pwd");
                             if ("cd".startsWith(currentText)) candidatesSet.add("cd");
                             if ("type".startsWith(currentText)) candidatesSet.add("type");
+                            if ("complete".startsWith(currentText)) candidatesSet.add("complete");
 
                             String pathEnv = System.getenv("PATH");
                             if (pathEnv != null) {
@@ -350,7 +347,7 @@ public class Main {
                 else if (command.equals("type")) {
                     if (argsList.size() > 1) {
                         String arg = argsList.get(1);
-                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
+                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete")) {
                             System.out.print(arg + " is a shell builtin\r\n");
                         } else {
                             String fullPath = getPath(arg);
@@ -363,7 +360,12 @@ public class Main {
                     }
                 }
 
-                // 6. Handle external program execution
+                // 6. Handle "complete" (Stub implementation for this stage)
+                else if (command.equals("complete")) {
+                    // Actual execution handling will be added in subsequent stages.
+                }
+
+                // 7. Handle external program execution
                 else {
                     String executablePath = getPath(command);
                     if (executablePath != null) {
