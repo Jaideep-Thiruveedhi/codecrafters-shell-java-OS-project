@@ -72,16 +72,13 @@ public class Main {
         return segments;
     }
 
-    // Build a shell command string from a segment, handling builtins properly
     static List<String> buildCommand(List<String> seg) {
         if (seg.isEmpty()) return seg;
         String cmd = seg.get(0);
         if (BUILTINS.contains(cmd)) {
-            // Run builtin through the shell
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < seg.size(); i++) {
                 if (i > 0) sb.append(" ");
-                // Quote each argument for safety
                 sb.append(shellQuote(seg.get(i)));
             }
             return java.util.Arrays.asList("/bin/sh", "-c", sb.toString());
@@ -520,67 +517,89 @@ public class Main {
 
     static void executePipeline(List<List<String>> segments, File currentDir) throws Exception {
         int n = segments.size();
-        List<Process> processes = new ArrayList<>();
-        List<Thread> pipeThreads = new ArrayList<>();
 
-        Process prevProcess = null;
-
+        // Build all ProcessBuilders first
+        List<ProcessBuilder> builders = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             List<String> seg = segments.get(i);
             if (seg.isEmpty()) continue;
-
-            // If this segment is a builtin, run it via /bin/sh
             List<String> cmd = buildCommand(seg);
-
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.directory(currentDir);
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-            if (i == 0) {
-                pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-            } else {
-                pb.redirectInput(ProcessBuilder.Redirect.PIPE);
-            }
-
-            if (i == n - 1) {
-                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-            } else {
-                pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-            }
-
-            Process process = pb.start();
-            processes.add(process);
-
-            if (prevProcess != null) {
-                final Process prev = prevProcess;
-                final Process curr = process;
-                Thread pipeThread = new Thread(() -> {
-                    try {
-                        byte[] buf = new byte[8192];
-                        InputStream src = prev.getInputStream();
-                        java.io.OutputStream dst = curr.getOutputStream();
-                        int len;
-                        while ((len = src.read(buf)) != -1) {
-                            dst.write(buf, 0, len);
-                        }
-                        dst.close();
-                    } catch (Exception e) {
-                        // pipe closed, that's ok
-                    }
-                });
-                pipeThread.setDaemon(true);
-                pipeThread.start();
-                pipeThreads.add(pipeThread);
-            }
-
-            prevProcess = process;
+            builders.add(pb);
         }
 
+        if (builders.isEmpty()) return;
+
+        // Use ProcessBuilder.startPipeline if available (Java 9+),
+        // otherwise manually pipe with threads
+        // We'll do manual piping which works for all versions
+
+        int nb = builders.size();
+
+        // First process: stdin from terminal
+        builders.get(0).redirectInput(ProcessBuilder.Redirect.INHERIT);
+        // Last process: stdout to terminal
+        builders.get(nb - 1).redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        // All others: stdout to PIPE (we'll connect manually)
+        for (int i = 0; i < nb - 1; i++) {
+            builders.get(i).redirectOutput(ProcessBuilder.Redirect.PIPE);
+        }
+        // Middle/last (except first): stdin from PIPE
+        for (int i = 1; i < nb; i++) {
+            builders.get(i).redirectInput(ProcessBuilder.Redirect.PIPE);
+        }
+
+        // Start all processes
+        List<Process> processes = new ArrayList<>();
+        for (ProcessBuilder pb : builders) {
+            processes.add(pb.start());
+        }
+
+        // Start pipe threads: connect stdout of process[i] to stdin of process[i+1]
+        List<Thread> pipeThreads = new ArrayList<>();
+        for (int i = 0; i < processes.size() - 1; i++) {
+            final Process src = processes.get(i);
+            final Process dst = processes.get(i + 1);
+            Thread t = new Thread(() -> {
+                try {
+                    byte[] buf = new byte[8192];
+                    InputStream srcOut = src.getInputStream();
+                    java.io.OutputStream dstIn = dst.getOutputStream();
+                    int len;
+                    while ((len = srcOut.read(buf)) != -1) {
+                        dstIn.write(buf, 0, len);
+                        dstIn.flush();
+                    }
+                    dstIn.close();
+                } catch (Exception e) {
+                    // broken pipe is expected when downstream exits early (e.g. head -n 5)
+                    // destroy the upstream process so it doesn't hang
+                    src.destroy();
+                }
+            });
+            t.setDaemon(true);
+            t.start();
+            pipeThreads.add(t);
+        }
+
+        // Wait for last process to finish first (it controls when pipeline is done)
+        processes.get(processes.size() - 1).waitFor();
+
+        // Destroy any still-running upstream processes (e.g. tail -f)
+        for (int i = 0; i < processes.size() - 1; i++) {
+            processes.get(i).destroy();
+        }
+
+        // Wait for all pipe threads
+        for (Thread t : pipeThreads) {
+            t.join(1000); // timeout to avoid hanging
+        }
+
+        // Wait for all processes
         for (Process p : processes) {
             p.waitFor();
-        }
-        for (Thread t : pipeThreads) {
-            t.join();
         }
     }
 
