@@ -32,11 +32,21 @@ public class Main {
     }
 
     static List<Job> jobList = new ArrayList<>();
-    static int jobCounter = 1;
+    // NOTE: jobCounter removed. Job numbers are now computed dynamically as the
+    // smallest positive integer not currently in use by an active job in jobList,
+    // matching real shell behavior (numbers are reused once a job finishes/is reaped).
 
     static final Set<String> BUILTINS = new HashSet<>(java.util.Arrays.asList(
         "echo", "exit", "pwd", "cd", "type", "complete", "jobs"
     ));
+
+    static int nextJobNumber() {
+        Set<Integer> used = new HashSet<>();
+        for (Job j : jobList) used.add(j.jobNumber);
+        int n = 1;
+        while (used.contains(n)) n++;
+        return n;
+    }
 
     static void reapJobs(PrintStream out) {
         Iterator<Job> it = jobList.iterator();
@@ -485,7 +495,7 @@ public class Main {
                             Process process = pb.start();
 
                             if (isBackgroundJob) {
-                                int jobNum = jobCounter++;
+                                int jobNum = nextJobNumber();
                                 String cmdString = String.join(" ", argsList);
                                 jobList.add(new Job(jobNum, process.pid(), cmdString, process));
                                 originalOut.print("[" + jobNum + "] " + process.pid() + "\n");
@@ -532,10 +542,7 @@ public class Main {
 
         if (builders.isEmpty()) return;
 
-        // Use ProcessBuilder.startPipeline if available (Java 9+),
-        // otherwise manually pipe with threads
-        // We'll do manual piping which works for all versions
-
+        // Use manual piping with threads, works across all stage counts (2, 3, 4+ commands)
         int nb = builders.size();
 
         // First process: stdin from terminal
