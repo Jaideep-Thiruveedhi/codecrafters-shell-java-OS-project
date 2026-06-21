@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,14 +18,12 @@ public class Main {
         int jobNumber;
         long pid;
         String command;
-        String status;
         Process process;
 
         Job(int jobNumber, long pid, String command, Process process) {
             this.jobNumber = jobNumber;
             this.pid = pid;
             this.command = command;
-            this.status = "Running";
             this.process = process;
         }
     }
@@ -48,23 +45,63 @@ public class Main {
         return n;
     }
 
+    // Computes the job marker the way real shells do: the most recently
+    // created/referenced job still being tracked gets '+', the one before
+    // it gets '-', and every other job gets a blank space. Markers are
+    // computed against the FULL sorted snapshot (Running + Done together),
+    // not just a subset, so auto-notifications and the `jobs` table agree.
+    static String markerFor(int indexInSortedSnapshot, int snapshotSize) {
+        if (indexInSortedSnapshot == snapshotSize - 1) return "+";
+        if (indexInSortedSnapshot == snapshotSize - 2) return "-";
+        return " ";
+    }
+
+    static List<Job> sortedJobSnapshot() {
+        List<Job> snapshot = new ArrayList<>(jobList);
+        snapshot.sort((a, b) -> Integer.compare(a.jobNumber, b.jobNumber));
+        return snapshot;
+    }
+
+    // Called automatically (e.g. right before printing the next prompt) to
+    // report any job that finished since it was last checked. Each reported
+    // job is removed from jobList immediately after being printed, matching
+    // how real shells only report a completed job once.
     static void reapJobs(PrintStream out) {
-        Iterator<Job> it = jobList.iterator();
-        List<Job> reaped = new ArrayList<>();
-        while (it.hasNext()) {
-            Job job = it.next();
+        List<Job> snapshot = sortedJobSnapshot();
+        int n = snapshot.size();
+        List<Job> toRemove = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Job job = snapshot.get(i);
             if (!job.process.isAlive()) {
-                reaped.add(job);
-                it.remove();
+                String marker = markerFor(i, n);
+                String statusField = String.format("%-24s", "Done");
+                out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+                toRemove.add(job);
             }
         }
-        for (int i = 0; i < reaped.size(); i++) {
-            Job job = reaped.get(i);
-            String marker = (i == reaped.size() - 1) ? "+" : "-";
-            String statusField = String.format("%-24s", "Done");
-            out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + "\n");
+        out.flush();
+        jobList.removeAll(toRemove);
+    }
+
+    // Handles the explicit `jobs` builtin: prints ALL tracked jobs (Running
+    // and Done) together as one table, sorted by job number ascending, with
+    // markers computed against that same full snapshot. Done jobs are
+    // removed from jobList only after being printed.
+    static void printJobsCommand(PrintStream out) {
+        List<Job> snapshot = sortedJobSnapshot();
+        int n = snapshot.size();
+        List<Job> toRemove = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Job job = snapshot.get(i);
+            boolean alive = job.process.isAlive();
+            String status = alive ? "Running" : "Done";
+            String marker = markerFor(i, n);
+            String statusField = String.format("%-24s", status);
+            out.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + (alive ? " &" : "") + "\n");
+            if (!alive) toRemove.add(job);
         }
         out.flush();
+        jobList.removeAll(toRemove);
     }
 
     static List<List<String>> splitByPipe(List<String> tokens) {
@@ -459,14 +496,7 @@ public class Main {
                     }
 
                 } else if (command.equals("jobs")) {
-                    reapJobs(originalOut);
-                    for (int i = 0; i < jobList.size(); i++) {
-                        Job job = jobList.get(i);
-                        String marker = (i == jobList.size() - 1) ? "+" : "-";
-                        String statusField = String.format("%-24s", job.status);
-                        originalOut.print("[" + job.jobNumber + "]" + marker + "  " + statusField + job.command + " &\n");
-                    }
-                    originalOut.flush();
+                    printJobsCommand(originalOut);
 
                 } else {
                     String executablePath = getPath(command);
