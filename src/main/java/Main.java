@@ -34,6 +34,10 @@ public class Main {
     static List<Job> jobList = new ArrayList<>();
     static int jobCounter = 1;
 
+    static final Set<String> BUILTINS = new HashSet<>(java.util.Arrays.asList(
+        "echo", "exit", "pwd", "cd", "type", "complete", "jobs"
+    ));
+
     static void reapJobs(PrintStream out) {
         Iterator<Job> it = jobList.iterator();
         List<Job> reaped = new ArrayList<>();
@@ -53,7 +57,6 @@ public class Main {
         out.flush();
     }
 
-    // Split a token list by "|" into segments (each segment is one command)
     static List<List<String>> splitByPipe(List<String> tokens) {
         List<List<String>> segments = new ArrayList<>();
         List<String> current = new ArrayList<>();
@@ -67,6 +70,27 @@ public class Main {
         }
         segments.add(current);
         return segments;
+    }
+
+    // Build a shell command string from a segment, handling builtins properly
+    static List<String> buildCommand(List<String> seg) {
+        if (seg.isEmpty()) return seg;
+        String cmd = seg.get(0);
+        if (BUILTINS.contains(cmd)) {
+            // Run builtin through the shell
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < seg.size(); i++) {
+                if (i > 0) sb.append(" ");
+                // Quote each argument for safety
+                sb.append(shellQuote(seg.get(i)));
+            }
+            return java.util.Arrays.asList("/bin/sh", "-c", sb.toString());
+        }
+        return seg;
+    }
+
+    static String shellQuote(String s) {
+        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     public static void main(String[] args) throws Exception {
@@ -401,8 +425,7 @@ public class Main {
                 } else if (command.equals("type")) {
                     if (argsList.size() > 1) {
                         String arg = argsList.get(1);
-                        if (arg.equals("exit") || arg.equals("echo") || arg.equals("type") ||
-                            arg.equals("pwd") || arg.equals("cd") || arg.equals("complete") || arg.equals("jobs")) {
+                        if (BUILTINS.contains(arg)) {
                             System.out.print(arg + " is a shell builtin\n");
                         } else {
                             String fullPath = getPath(arg);
@@ -498,51 +521,36 @@ public class Main {
     static void executePipeline(List<List<String>> segments, File currentDir) throws Exception {
         int n = segments.size();
         List<Process> processes = new ArrayList<>();
+        List<Thread> pipeThreads = new ArrayList<>();
 
-        // We'll chain processes using pipes via ProcessBuilder
-        // Strategy: build each process, connecting stdout of previous to stdin of next
-        // Use pipe files via ProcessBuilder redirect
-
-        // Start all processes, connecting them via pipes
         Process prevProcess = null;
 
         for (int i = 0; i < n; i++) {
             List<String> seg = segments.get(i);
             if (seg.isEmpty()) continue;
 
-            String cmd = seg.get(0);
-            String execPath = getPath(cmd);
-            if (execPath == null) {
-                System.err.print(cmd + ": command not found\n");
-                // Kill previous processes
-                for (Process p : processes) p.destroyForcibly();
-                return;
-            }
+            // If this segment is a builtin, run it via /bin/sh
+            List<String> cmd = buildCommand(seg);
 
-            ProcessBuilder pb = new ProcessBuilder(seg);
+            ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.directory(currentDir);
             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
 
             if (i == 0) {
-                // First: stdin from terminal
                 pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
             } else {
-                // Middle/last: stdin from previous process stdout (handled via pipe below)
                 pb.redirectInput(ProcessBuilder.Redirect.PIPE);
             }
 
             if (i == n - 1) {
-                // Last: stdout to terminal
                 pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
             } else {
-                // First/middle: stdout to pipe
                 pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
             }
 
             Process process = pb.start();
             processes.add(process);
 
-            // Connect previous process stdout to this process stdin
             if (prevProcess != null) {
                 final Process prev = prevProcess;
                 final Process curr = process;
@@ -562,14 +570,17 @@ public class Main {
                 });
                 pipeThread.setDaemon(true);
                 pipeThread.start();
+                pipeThreads.add(pipeThread);
             }
 
             prevProcess = process;
         }
 
-        // Wait for all processes to finish
         for (Process p : processes) {
             p.waitFor();
+        }
+        for (Thread t : pipeThreads) {
+            t.join();
         }
     }
 
